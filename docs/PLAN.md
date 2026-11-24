@@ -250,6 +250,8 @@ Son unas 18 horas en seis bloques, más uno opcional. Primero va lo que da valor
 - **Interfaz:** `LLMClient` tiene un solo método, `explain(propuesta)`. Tres implementaciones:
   - `AnthropicClient` (principal): usa el SDK `anthropic`. `client.messages.parse(..., output_format=Explicacion)` devuelve en `response.parsed_output` una instancia de Pydantic ya validada. El modelo y el esfuerzo vienen de la config: por defecto `claude-opus-5-5` con esfuerzo bajo, y `claude-haiku-5-5` como opción barata si el costo pesa. El prompt de sistema es fijo, así que se aprovecha el prompt caching.
   - `GatewayClient` (alterno): un endpoint compatible con OpenAI, como el AI Gateway de Lovable. Antes de depender de él, confirma que su key funciona fuera de Lovable Cloud y que los términos lo permiten.
+    - **Modelo local con Ollama:** el mismo cliente sirve para `qwen3.5:9b` corriendo en la Mac (`GATEWAY_BASE_URL=http://localhost:11434/v1`; Ollama no revisa la key, pero el cliente necesita una cualquiera). No tiene costo por llamada y ningún dato sale del equipo. Es la opción para desarrollo y corridas repetidas; la demo sigue con `AnthropicClient`.
+    - Este cliente no tiene `messages.parse`: pide la salida con el esquema JSON de `Explicacion` y valídala con Pydantic. Si no valida, cuenta como falla y sigue la misma regla de reintento que el guardrail. Con un modelo de 9B, espera más fallas de formato que con Claude.
   - `FakeLLMClient`: respuestas fijas para los tests, sin red.
 - **Prompts:** versionados en `llm/prompts/explain_v1.md`. La versión es el nombre del archivo más un hash de su contenido.
 - **Entrada:** un JSON por propuesta con:
@@ -266,6 +268,7 @@ Son unas 18 horas en seis bloques, más uno opcional. Primero va lo que da valor
 - **Alcance y costo:** solo se explican las propuestas de `/plan/run` con pedido mayor que cero, nunca los días simulados. Antes de una corrida completa, mide los tokens de 10 propuestas y estima el costo.
 - **Datos que salen al proveedor:** solo los campos del JSON de propuesta. No hay datos personales. Se documenta en `docs/data_flows.md`.
 - **Evaluación:** revisa a mano de 20 a 30 propuestas con una rúbrica de 3 criterios (fiel a los datos, útil para decidir y clara para alguien de compras). El puntaje promedio y la tasa de paso del guardrail van en `docs/llm_eval.md`.
+  - Corre las mismas propuestas con Claude y con `qwen3.5:9b`, y reporta para cada uno el puntaje, la tasa de paso del guardrail, la latencia y el costo. La comparación muestra qué se gana y qué se pierde con un modelo local.
 - **Qué entender:** salida estructurada frente a texto libre; por qué el guardrail vive fuera del modelo; la idempotencia; por qué la auditoría solo admite inserciones.
 - **Listo cuando:** una corrida desde la API (ingesta, plan, propuestas explicadas y una decisión) queda registrada de punta a punta.
 
