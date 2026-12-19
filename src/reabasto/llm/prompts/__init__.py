@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 PROMPTS_DIR = Path(__file__).parent
-DEFAULT_PROMPT = "explain_v2"
+DEFAULT_PROMPT = "explain_v3"
 
 
 def load_prompt(name: str = DEFAULT_PROMPT) -> tuple[str, str]:

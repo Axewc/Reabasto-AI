@@ -17,7 +17,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Literal, Protocol
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 # --- frame schemas (column names) ----------------------------------------------------
 
@@ -33,6 +33,21 @@ FORECAST_REQUIRED = (*FORECAST_KEYS, "horizon_days", "q50", "q90")
 def quantile_column(alpha: float) -> str:
     """0.9 -> 'q90', 0.85 -> 'q85'."""
     return f"q{round(alpha * 100):02d}"
+
+
+RiskLevel = Literal["bajo", "medio", "alto"]
+
+
+def risk_level(posicion: float, p50: float, p90: float) -> RiskLevel:
+    """Business rule for stockout risk: does the inventory position cover P50 / P90?
+
+    Computed in code, never by the LLM: the explanation must quote it, not derive it.
+    """
+    if posicion < p50:
+        return "alto"
+    if posicion < p90:
+        return "medio"
+    return "bajo"
 
 
 # --- explanation inputs ---------------------------------------------------------------
@@ -85,6 +100,11 @@ class Proposal(BaseModel):
     factores: list[Factor] = Field(default_factory=list)
     modelo_version: str = ""
 
+    @computed_field  # serialized with the proposal, so the LLM copies it
+    @property
+    def nivel_riesgo(self) -> RiskLevel:
+        return risk_level(self.posicion, self.p50, self.p90)
+
     def llm_payload(self) -> dict:
         """The only data that leaves the process towards an LLM provider."""
         return self.model_dump(mode="json")
@@ -98,7 +118,7 @@ class Explicacion(BaseModel):
 
     resumen: str = Field(description="Two sentences in Spanish for a purchasing analyst.")
     factores: list[str] = Field(description="Main drivers of the order, in business language.")
-    nivel_riesgo: Literal["bajo", "medio", "alto"]
+    nivel_riesgo: RiskLevel
     requiere_revision: bool
 
 

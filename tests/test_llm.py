@@ -128,5 +128,5 @@ def test_prompt_version_changes_with_content():
 
 
 def test_released_prompts_are_listed_and_default_exists():
-    assert {"explain_v1", "explain_v2"} <= set(available_prompts())
+    assert {"explain_v1", "explain_v2", "explain_v3"} <= set(available_prompts())
     assert DEFAULT_PROMPT in available_prompts()

@@ -29,24 +29,15 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
-from typing import Literal
 
-from reabasto.domain import Explicacion, Proposal
+from reabasto.domain import Explicacion, Proposal, RiskLevel, risk_level
 
-RiskLevel = Literal["bajo", "medio", "alto"]
-
-
-def expected_risk(posicion: float, p50: float, p90: float) -> RiskLevel:
-    """Source of truth for ``nivel_riesgo``: does the position cover the P50 / P90?"""
-    if posicion < p50:
-        return "alto"
-    if posicion < p90:
-        return "medio"
-    return "bajo"
+# The rule lives in the domain; kept here under its old name for callers and tests.
+expected_risk = risk_level
 
 
 def proposal_risk(proposal: Proposal) -> RiskLevel:
-    return expected_risk(proposal.posicion, proposal.p50, proposal.p90)
+    return proposal.nivel_riesgo
 
 
 # --- extraction -----------------------------------------------------------------------

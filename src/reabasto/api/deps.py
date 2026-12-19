@@ -63,7 +63,7 @@ def build_forecaster(settings: Settings) -> DemandForecaster:
 def build_propose(settings: Settings) -> ProposeFn:
     # INTEGRATION POINT (policy layer): order-up-to proposal builder.
     try:
-        from reabasto.policy import build_proposal  # type: ignore[attr-defined]
+        from reabasto.policy import build_proposal
     except ImportError as exc:
         raise IntegrationUnavailableError(
             "La política (reabasto.policy.build_proposal) aún no está integrada."
@@ -74,12 +74,12 @@ def build_propose(settings: Settings) -> ProposeFn:
 def build_explainer(settings: Settings) -> Explainer:
     # INTEGRATION POINT (LLM layer): client + numeric guardrail + retry + fallback.
     try:
-        from reabasto.llm import ExplanationService, get_client  # type: ignore[attr-defined]
+        from reabasto.llm import get_explainer
     except ImportError as exc:
         raise IntegrationUnavailableError(
             "El explicador (reabasto.llm.ExplanationService) aún no está integrado."
         ) from exc
-    return ExplanationService(get_client(settings))
+    return get_explainer(settings)
 
 
 def resolve_db_path(settings: Settings) -> Path:

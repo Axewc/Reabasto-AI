@@ -28,8 +28,9 @@ __all__ = [
 ]
 
 
-def get_client(settings: Settings | None = None, *, prompt: str = DEFAULT_PROMPT) -> LLMClient:
+def get_client(settings: Settings | None = None, *, prompt: str | None = None) -> LLMClient:
     s = settings or Settings()
+    prompt = prompt or s.llm_prompt
     if s.llm_provider == "fake":
         return FakeLLMClient(prompt_name=prompt)
     if s.llm_provider == "gateway":
@@ -60,7 +61,7 @@ def get_client(settings: Settings | None = None, *, prompt: str = DEFAULT_PROMPT
 
 
 def get_explainer(
-    settings: Settings | None = None, *, prompt: str = DEFAULT_PROMPT
+    settings: Settings | None = None, *, prompt: str | None = None
 ) -> ExplanationService:
     """The `domain.Explainer` the API should use."""
     return ExplanationService(get_client(settings, prompt=prompt))

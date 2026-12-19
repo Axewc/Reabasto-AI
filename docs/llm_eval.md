@@ -95,13 +95,20 @@ Automated metrics only, no rubric scores. Local `qwen3.5:9b` on Ollama
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `explain_v1` | 40% | 60% (83%) | 10% | 0% | 38% | 19.3 s / 24.0 s | 10.3 s | 9,047 / 2,674 |
 | `explain_v2` | 60% | 40% (100%) | 0% | 0% | 29% | 12.7 s / 40.6 s | 8.7 s | 11,946 / 2,163 |
+| `explain_v3` | 100% | 0% | 0% | 0% | 0% | 12.0 s / 18.8 s | 12.0 s | 8,677 / 1,418 |
 
 - Nearly every rejection was a wrong `nivel_riesgo` (usually "bajo" when the position was
   under the P90). The model quoted numbers faithfully: the only invented number in 30
   attempts was a "50%".
-- `explain_v2` (the default) spells out each field and the risk rule. It costs about 50%
+- `explain_v3` (the default) stops asking the model to derive the risk: `Proposal` now carries
+  `nivel_riesgo` computed in code (`domain.risk_level`) and the prompt says to copy it. That
+  removed the main failure and every retry. The guardrail still checks it.
+- `explain_v2` spells out each field and the risk rule. It costs about 50%
   more input tokens per call and makes fewer mistakes.
 - The v2 p95 includes a 54 s first call while the model loaded. A warm call takes 7 to 14 s
   on this machine, slower than the 1.7 s measured earlier for a short prompt.
 - Half of the v2 summaries (5 of 10) had one sentence instead of two; v1 had 2 of 10. The
   guardrail does not count sentences, so the rubric's "Clara" criterion catches it.
+  `explain_v3` asks more explicitly and still gets 8 of 10 single-sentence summaries: a
+  prompt alone does not fix it. The next step is structural (e.g. two schema fields, or
+  a sentence check in the guardrail at the cost of retries).

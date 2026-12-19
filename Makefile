@@ -51,8 +51,7 @@ send-export:
 
 # --- llm ---
 # Explain N proposals with the configured LLM_PROVIDER and write metrics to $DATA_DIR/llm_eval.
-# make llm-eval N=10 PROMPT=explain_v2 [PROPOSALS=path.jsonl]
+# make llm-eval N=10 [PROMPT=explain_v3] [PROPOSALS=path.jsonl]  (default prompt: LLM_PROMPT)
 N ?= 10
-PROMPT ?= explain_v2
 llm-eval:
-	uv run python scripts/llm_eval.py --n $(N) --prompt $(PROMPT) $(if $(PROPOSALS),--proposals $(PROPOSALS),)
+	uv run python scripts/llm_eval.py --n $(N) $(if $(PROMPT),--prompt $(PROMPT),) $(if $(PROPOSALS),--proposals $(PROPOSALS),)

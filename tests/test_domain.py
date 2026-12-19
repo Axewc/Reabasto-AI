@@ -39,3 +39,32 @@ def test_proposal_payload_is_json_ready():
 def test_api_users_parses_pairs():
     s = Settings(api_keys="ana:k1, luis:k2,broken", _env_file=None)
     assert s.api_users() == {"k1": "ana", "k2": "luis"}
+
+
+def test_risk_level_rule_and_payload():
+    from reabasto.domain import risk_level
+
+    assert risk_level(10, p50=40, p90=60) == "alto"
+    assert risk_level(40, p50=40, p90=60) == "medio"
+    assert risk_level(60, p50=40, p90=60) == "bajo"
+    base = dict(
+        fecha=date(2017, 5, 24),
+        tienda=45,
+        sku=1,
+        familia="DAIRY",
+        existencia=5,
+        en_transito=0,
+        posicion=5,
+        lead_time_dias=3,
+        horizonte_dias=4,
+        p50=20,
+        p90=30,
+        nivel_objetivo=30,
+        cantidad=25,
+        dias_cobertura=6,
+        diferencia_vs_p50=10,
+    )
+    p = Proposal(**base)
+    assert p.llm_payload()["nivel_riesgo"] == "alto"
+    # round-trips through storage: the computed field is ignored on input
+    assert Proposal.model_validate(p.llm_payload()) == p

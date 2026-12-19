@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     llm_provider: str = "fake"
     llm_model: str = "qwen3.5:9b"
     llm_reasoning_effort: str = "none"
+    llm_prompt: str = "explain_v3"  # file in llm/prompts; never edit a released prompt
     llm_timeout_s: float = 120.0
     gateway_base_url: str = "http://localhost:11434/v1"
     gateway_api_key: str = "ollama"

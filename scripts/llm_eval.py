@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 from reabasto.config import Settings
-from reabasto.llm import DEFAULT_PROMPT, ExplanationService, get_client
+from reabasto.llm import ExplanationService, get_client
 from reabasto.llm.evaluation import (
     load_proposals,
     run_evaluation,
@@ -30,7 +30,7 @@ def main() -> None:
     parser.add_argument("--n", type=int, default=10, help="number of proposals")
     parser.add_argument("--seed", type=int, default=42, help="seed for synthetic proposals")
     parser.add_argument("--proposals", type=Path, help="JSONL of Proposal (default: synthetic)")
-    parser.add_argument("--prompt", default=DEFAULT_PROMPT, choices=available_prompts())
+    parser.add_argument("--prompt", default=None, choices=available_prompts())
     parser.add_argument("--out", type=Path, help="output dir (default: $DATA_DIR/llm_eval)")
     args = parser.parse_args()
 
