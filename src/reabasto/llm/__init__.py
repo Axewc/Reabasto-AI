@@ -1,5 +1,6 @@
 from reabasto.config import Settings
 from reabasto.llm.base import LLMClient, LLMError, LLMOutputError, LLMResult
+from reabasto.llm.bedrock import BedrockClient
 from reabasto.llm.explainer import ExplanationService, fallback_explanation
 from reabasto.llm.fake import FakeLLMClient
 from reabasto.llm.gateway import GatewayClient
@@ -8,6 +9,7 @@ from reabasto.llm.prompts import DEFAULT_PROMPT
 from reabasto.llm.schema import Explicacion
 
 __all__ = [
+    "BedrockClient",
     "DEFAULT_PROMPT",
     "Explicacion",
     "ExplanationService",
@@ -39,7 +41,22 @@ def get_client(settings: Settings | None = None, *, prompt: str = DEFAULT_PROMPT
             timeout_s=s.llm_timeout_s,
             prompt_name=prompt,
         )
-    raise ValueError(f"unknown LLM_PROVIDER {s.llm_provider!r} (use 'gateway' or 'fake')")
+    if s.llm_provider == "bedrock":
+        if not s.bedrock_model_id:
+            raise ValueError(
+                "LLM_PROVIDER=bedrock needs BEDROCK_MODEL_ID (e.g. a Bedrock model or "
+                "inference profile id); credentials come from the AWS default chain"
+            )
+        return BedrockClient(
+            s.bedrock_model_id,
+            region=s.bedrock_region,
+            profile=s.aws_profile,
+            timeout_s=s.llm_timeout_s,
+            prompt_name=prompt,
+        )
+    raise ValueError(
+        f"unknown LLM_PROVIDER {s.llm_provider!r} (use 'gateway', 'bedrock' or 'fake')"
+    )
 
 
 def get_explainer(
