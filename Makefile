@@ -1,4 +1,4 @@
-.PHONY: setup check lint test fmt unpack slice clean-data data export-demo simulate
+.PHONY: setup check lint test fmt unpack slice clean-data data export-demo simulate api send-export
 
 setup:
 	uv sync
@@ -37,3 +37,14 @@ export-demo:
 # --- policy and simulation ---
 simulate:
 	uv run python -m reabasto.policy.simulate
+
+# --- api and state (SQLite) ---
+API_HOST ?= 127.0.0.1
+API_PORT ?= 8000
+
+api:
+	uv run uvicorn reabasto.api.app:create_app --factory --host $(API_HOST) --port $(API_PORT)
+
+# usage: make send-export FILE=inbox/ventas_2017-05-24.csv (needs API_KEY in the environment)
+send-export:
+	API_URL=http://$(API_HOST):$(API_PORT) scripts/send_export.sh $(FILE)
