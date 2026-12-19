@@ -37,6 +37,9 @@ class Settings(BaseSettings):
 
     # "user:key,user2:key2". Each key maps to a user so the audit log knows who decided.
     api_keys: str = ""
+    # Proposals explained inside /plan/run (riskiest first); -1 = all. The rest are
+    # explained on demand, because a local model takes ~10 s per proposal.
+    plan_explain_limit: int = 20
     sqlite_path: str = "data/reabasto.sqlite"
     outbox_dir: Path = ROOT / "outbox"  # SAP-style order files for the ERP
     mlflow_tracking_uri: str = "sqlite:///mlflow.db"

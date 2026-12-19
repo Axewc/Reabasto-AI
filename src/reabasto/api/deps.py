@@ -18,6 +18,7 @@ from typing import Annotated
 from fastapi import Depends, Header, Request
 
 from reabasto.api.services.errors import IntegrationUnavailableError, ServiceError
+from reabasto.api.services.explanations import ExplanationService
 from reabasto.api.services.ingest import IngestService
 from reabasto.api.services.master_data import MasterData, load_master_data
 from reabasto.api.services.orders import OrderService
@@ -207,23 +208,34 @@ def get_ingest_service(
     return IngestService(conn, master, container.data_dir / "ingested", clock)
 
 
+def get_explanation_service(
+    conn: ConnDep,
+    explainer: Annotated[Explainer, Depends(get_explainer)],
+    clock: ClockDep,
+) -> ExplanationService:
+    return ExplanationService(conn, explainer=explainer, clock=clock)
+
+
 def get_plan_service(
     conn: ConnDep,
     forecaster: Annotated[DemandForecaster, Depends(get_forecaster)],
     inventory: Annotated[InventorySource, Depends(get_inventory)],
     propose: Annotated[ProposeFn, Depends(get_propose)],
-    explainer: Annotated[Explainer, Depends(get_explainer)],
+    explanations: Annotated[ExplanationService, Depends(get_explanation_service)],
     master: MasterDep,
     clock: ClockDep,
+    container: ContainerDep,
 ) -> PlanService:
+    limit = container.settings.plan_explain_limit
     return PlanService(
         conn,
         forecaster=forecaster,
         inventory=inventory,
         propose=propose,
-        explainer=explainer,
+        explanations=explanations,
         master_data=master,
         clock=clock,
+        explain_limit=None if limit < 0 else limit,
     )
 
 

@@ -44,6 +44,20 @@ class IngestResponse(LoadOut):
 
 class PlanRunRequest(BaseModel):
     fecha: date
+    # Overrides PLAN_EXPLAIN_LIMIT for this run; 0 = explain nothing now.
+    explain_limit: int | None = Field(default=None, ge=0)
+
+
+class ExplainBatchRequest(BaseModel):
+    fecha: date
+    limit: int | None = Field(default=20, ge=0, description="None = all remaining")
+
+
+class ExplainBatchResponse(BaseModel):
+    fecha: date
+    explained: int
+    already_explained: int
+    remaining: int
 
 
 class PlanRunResponse(BaseModel):
@@ -57,6 +71,7 @@ class PlanRunResponse(BaseModel):
     skipped_unknown_items: int
     explained: int
     explanations_reused: int
+    explanations_pending: int
 
     @classmethod
     def of(cls, result: PlanRunResult) -> PlanRunResponse:

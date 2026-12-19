@@ -2,7 +2,8 @@
 
 Idempotent per `fecha`: pending proposals are overwritten in place (their ids stay
 stable), decided ones are never touched, and a pending proposal whose numbers did not
-change keeps its explanation instead of calling the LLM again.
+change keeps its explanation instead of calling the LLM again. Only a bounded batch is
+explained during the run (see `services/explanations.py`).
 """
 
 from __future__ import annotations
@@ -13,14 +14,14 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Protocol
 
+from reabasto.api.services.explanations import ExplanationService
 from reabasto.api.services.master_data import MasterData
-from reabasto.domain import DemandForecaster, Explainer, Forecast, InventorySource, Proposal
+from reabasto.domain import DemandForecaster, Forecast, InventorySource, Proposal
 from reabasto.store.db import transaction
 from reabasto.store.records import ProposalRecord
 from reabasto.store.repository import (
     AuditRepository,
     ExplanationRepository,
-    LLMCallRepository,
     ProposalRepository,
 )
 
@@ -52,13 +53,7 @@ class PlanRunResult:
     skipped_unknown_items: int = 0
     explained: int = 0
     explanations_reused: int = 0
-
-
-@dataclass(frozen=True)
-class _Written:
-    proposal_id: int
-    proposal: Proposal
-    unchanged: bool
+    explanations_pending: int = 0
 
 
 class PlanService:
@@ -69,30 +64,36 @@ class PlanService:
         forecaster: DemandForecaster,
         inventory: InventorySource,
         propose: ProposeFn,
-        explainer: Explainer,
+        explanations: ExplanationService,
         master_data: MasterData,
         clock: Callable[[], datetime],
+        explain_limit: int | None = None,
     ):
         self.conn = conn
         self.forecaster = forecaster
         self.inventory = inventory
         self.propose = propose
-        self.explainer = explainer
+        self.explanation_service = explanations
         self.master = master_data
         self.clock = clock
+        self.explain_limit = explain_limit
         self.proposals = ProposalRepository(conn)
         self.explanations = ExplanationRepository(conn)
-        self.llm_calls = LLMCallRepository(conn)
         self.audit = AuditRepository(conn)
 
-    def run(self, fecha: date, user: str) -> PlanRunResult:
+    def run(self, fecha: date, user: str, *, explain_limit: int | None = None) -> PlanRunResult:
+        """`explain_limit` overrides the configured batch size (None = configured)."""
         result = PlanRunResult(fecha=fecha, modelo_version=self.forecaster.version)
         forecasts = self.forecaster.forecast(fecha)
         result.forecasts = len(forecasts)
         existing = {(p.tienda, p.sku): p for p in self.proposals.find(fecha=fecha)}
         fresh = self._build_proposals(forecasts, existing, fecha, result)
-        written = self._write_proposals(fresh, existing, result, user)
-        self._explain(written, result)
+        self._write_proposals(fresh, existing, result, user)
+        limit = self.explain_limit if explain_limit is None else explain_limit
+        batch = self.explanation_service.explain_pending(fecha, limit)
+        result.explained = batch.explained
+        result.explanations_reused = batch.already_explained
+        result.explanations_pending = batch.remaining
         return result
 
     def _build_proposals(
@@ -132,11 +133,12 @@ class PlanService:
         existing: dict[tuple[int, int], ProposalRecord],
         result: PlanRunResult,
         user: str,
-    ) -> list[_Written]:
+    ) -> None:
         now = self.clock()
         fresh_keys = {(p.tienda, p.sku) for p in fresh}
         stale = [p.id for k, p in existing.items() if p.status == "pending" and k not in fresh_keys]
-        written = []
+        written = 0
+        with_order = 0
         with transaction(self.conn):
             result.removed_stale = self.proposals.delete_pending(stale)
             for proposal in fresh:
@@ -145,12 +147,13 @@ class PlanService:
                 if proposal_id is None:  # decided by someone since we read `existing`
                     result.kept_decided += 1
                     continue
-                if proposal.cantidad <= 0:
-                    self.explanations.delete(proposal_id)
                 unchanged = previous is not None and previous.proposal == proposal
-                written.append(_Written(proposal_id, proposal, unchanged))
-            result.proposals_written = len(written)
-            result.with_order = sum(1 for w in written if w.proposal.cantidad > 0)
+                if proposal.cantidad <= 0 or not unchanged:
+                    self.explanations.delete(proposal_id)  # stale or not needed
+                written += 1
+                with_order += proposal.cantidad > 0
+            result.proposals_written = written
+            result.with_order = with_order
             self.audit.append(
                 at=now,
                 user=user,
@@ -165,21 +168,3 @@ class PlanService:
                     "removed_stale": result.removed_stale,
                 },
             )
-        return written
-
-    def _explain(self, written: list[_Written], result: PlanRunResult) -> None:
-        """One short transaction per proposal, so a slow or failing LLM loses little."""
-        to_explain = [w for w in written if w.proposal.cantidad > 0]
-        known = self.explanations.for_proposals([w.proposal_id for w in to_explain])
-        for item in to_explain:
-            if item.unchanged and item.proposal_id in known:
-                result.explanations_reused += 1
-                continue
-            outcome = self.explainer.explain(item.proposal)
-            now = self.clock()
-            with transaction(self.conn):
-                self.explanations.upsert(item.proposal_id, outcome.explicacion, outcome.status, now)
-                self.llm_calls.insert_many(
-                    item.proposal_id, item.proposal.llm_payload(), outcome.calls, now
-                )
-            result.explained += 1

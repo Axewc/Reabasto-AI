@@ -3,8 +3,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
-from reabasto.api.deps import UserDep, get_current_user, get_proposal_service
+from reabasto.api.deps import (
+    UserDep,
+    get_current_user,
+    get_explanation_service,
+    get_proposal_service,
+)
 from reabasto.api.schemas import DecisionRequest, ProposalOut
+from reabasto.api.services.explanations import ExplanationService
 from reabasto.api.services.proposals import ProposalService
 from reabasto.store.records import ProposalStatus
 
@@ -33,3 +39,15 @@ def decide(
 ) -> ProposalOut:
     view = service.decide(proposal_id, body.action, body.cantidad, body.comentario, user)
     return ProposalOut.of(view)
+
+
+@router.post("/proposals/{proposal_id}/explain", response_model=ProposalOut)
+def explain(
+    proposal_id: int,
+    user: UserDep,
+    explanations: Annotated[ExplanationService, Depends(get_explanation_service)],
+    service: ServiceDep,
+) -> ProposalOut:
+    """Explain (or re-explain) one proposal on demand."""
+    explanations.explain_one(proposal_id, user)
+    return ProposalOut.of(service.get(proposal_id))

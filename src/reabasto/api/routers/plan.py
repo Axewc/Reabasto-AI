@@ -2,8 +2,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from reabasto.api.deps import UserDep, get_current_user, get_plan_service
-from reabasto.api.schemas import PlanRunRequest, PlanRunResponse
+from reabasto.api.deps import UserDep, get_current_user, get_explanation_service, get_plan_service
+from reabasto.api.schemas import (
+    ExplainBatchRequest,
+    ExplainBatchResponse,
+    PlanRunRequest,
+    PlanRunResponse,
+)
+from reabasto.api.services.explanations import ExplanationService
 from reabasto.api.services.plan import PlanService
 
 router = APIRouter(tags=["plan"], dependencies=[Depends(get_current_user)])
@@ -15,4 +21,13 @@ def run_plan(
     user: UserDep,
     service: Annotated[PlanService, Depends(get_plan_service)],
 ) -> PlanRunResponse:
-    return PlanRunResponse.of(service.run(body.fecha, user))
+    return PlanRunResponse.of(service.run(body.fecha, user, explain_limit=body.explain_limit))
+
+
+@router.post("/plan/explain", response_model=ExplainBatchResponse)
+def explain_batch(
+    body: ExplainBatchRequest,
+    service: Annotated[ExplanationService, Depends(get_explanation_service)],
+) -> ExplainBatchResponse:
+    """Explain the next batch of pending proposals for a day, riskiest first."""
+    return ExplainBatchResponse(**vars(service.explain_pending(body.fecha, body.limit)))
