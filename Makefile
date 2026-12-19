@@ -1,4 +1,5 @@
-.PHONY: setup check lint test fmt unpack slice clean-data data export-demo simulate api send-export llm-eval
+.PHONY: setup check lint test fmt unpack slice clean-data data export-demo \
+	simulate api send-export llm-eval load-bq features train forecast-sim
 
 setup:
 	uv sync
@@ -55,3 +56,18 @@ send-export:
 N ?= 10
 llm-eval:
 	uv run python scripts/llm_eval.py --n $(N) $(if $(PROMPT),--prompt $(PROMPT),) $(if $(PROPOSALS),--proposals $(PROPOSALS),)
+
+# --- features and model ---
+# ENGINE=duckdb (default) writes $(DATA_DIR)/features/features.parquet; ENGINE=bigquery
+# materialises <dataset>.features. MLflow uses MLFLOW_TRACKING_URI from the environment.
+load-bq:
+	uv run python -m reabasto.ingest.load_bq
+
+features:
+	uv run python -m reabasto.features.build
+
+train:
+	uv run python -m reabasto.models.train
+
+forecast-sim:
+	uv run python -m reabasto.models.forecast_sim
