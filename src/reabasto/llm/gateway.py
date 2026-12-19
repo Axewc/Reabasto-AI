@@ -1,11 +1,10 @@
-import json
 import time
 
 import httpx
 from pydantic import ValidationError
 
 from reabasto.llm.base import LLMError, LLMOutputError, LLMResult
-from reabasto.llm.prompts import load_prompt
+from reabasto.llm.prompts import DEFAULT_PROMPT, build_user_message, load_prompt
 from reabasto.llm.schema import Explicacion
 
 
@@ -26,12 +25,13 @@ class GatewayClient:
         reasoning_effort: str = "none",
         max_tokens: int = 1024,
         timeout_s: float = 120.0,
+        prompt_name: str = DEFAULT_PROMPT,
         http: httpx.Client | None = None,
     ):
         self.model = model
         self.reasoning_effort = reasoning_effort
         self.max_tokens = max_tokens
-        self._system, self.prompt_version = load_prompt("explain_v1")
+        self._system, self.prompt_version = load_prompt(prompt_name)
         self._http = http or httpx.Client(
             base_url=base_url.rstrip("/"),
             headers={"Authorization": f"Bearer {api_key}"},
@@ -39,9 +39,7 @@ class GatewayClient:
         )
 
     def explain(self, propuesta: dict, *, feedback: str | None = None) -> LLMResult:
-        user = json.dumps(propuesta, ensure_ascii=False, sort_keys=True)
-        if feedback:
-            user += f"\n\nTu respuesta anterior fue rechazada: {feedback}\nCorrígela."
+        user = build_user_message(propuesta, feedback)
         body = {
             "model": self.model,
             "messages": [

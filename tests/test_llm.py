@@ -12,7 +12,7 @@ from reabasto.llm import (
     LLMOutputError,
     get_client,
 )
-from reabasto.llm.prompts import load_prompt
+from reabasto.llm.prompts import DEFAULT_PROMPT, available_prompts, load_prompt
 
 PROPUESTA = {"sku": "A1", "tienda": 7, "cantidad": 120, "p50": 90.0, "p90": 130.0}
 GOOD = {
@@ -23,9 +23,12 @@ GOOD = {
 }
 
 
-def make_client(handler) -> GatewayClient:
+GOOD_EXPLICACION = Explicacion(**GOOD)
+
+
+def make_client(handler, **kwargs) -> GatewayClient:
     http = httpx.Client(base_url="http://test/v1", transport=httpx.MockTransport(handler))
-    return GatewayClient("http://test/v1", "qwen-test", http=http)
+    return GatewayClient("http://test/v1", "qwen-test", http=http, **kwargs)
 
 
 def reply(content: str, finish: str = "stop"):
@@ -41,7 +44,19 @@ def test_gateway_parses_valid_json_and_reports_usage():
     assert result.explicacion.nivel_riesgo == "bajo"
     assert (result.tokens_in, result.tokens_out) == (50, 20)
     assert result.model == "qwen-test"
+    assert result.prompt_version.startswith(f"{DEFAULT_PROMPT}@")
+
+
+def test_gateway_prompt_version_is_configurable_and_v1_stays_loadable():
+    seen = {}
+
+    def handler(request):
+        seen.update(json.loads(request.content))
+        return reply(json.dumps(GOOD))(request)
+
+    result = make_client(handler, prompt_name="explain_v1").explain(PROPUESTA)
     assert result.prompt_version.startswith("explain_v1@")
+    assert seen["messages"][0]["content"] == load_prompt("explain_v1")[0]
 
 
 def test_gateway_request_has_schema_no_thinking_and_feedback():
@@ -90,6 +105,13 @@ def test_fake_client_replays_queue_and_records_calls():
     assert len(fake.calls) == 3
 
 
+def test_fake_client_raises_queued_errors():
+    fake = FakeLLMClient([LLMError("down"), GOOD_EXPLICACION])
+    with pytest.raises(LLMError):
+        fake.explain(PROPUESTA)
+    assert fake.explain(PROPUESTA).explicacion == GOOD_EXPLICACION
+
+
 def test_get_client_selects_provider():
     assert isinstance(get_client(Settings(llm_provider="fake", _env_file=None)), FakeLLMClient)
     gateway = get_client(Settings(llm_provider="gateway", _env_file=None))
@@ -102,3 +124,9 @@ def test_get_client_selects_provider():
 def test_prompt_version_changes_with_content():
     text, version = load_prompt("explain_v1")
     assert text and len(version.split("@")[1]) == 8
+    assert load_prompt("explain_v2")[1] != version
+
+
+def test_released_prompts_are_listed_and_default_exists():
+    assert {"explain_v1", "explain_v2"} <= set(available_prompts())
+    assert DEFAULT_PROMPT in available_prompts()
