@@ -1,12 +1,5 @@
-from typing import Literal
+"""The explanation schema is a cross-layer contract; it lives in reabasto.domain."""
 
-from pydantic import BaseModel, Field
+from reabasto.domain import Explicacion
 
-
-class Explicacion(BaseModel):
-    """Structured business explanation of one replenishment proposal."""
-
-    resumen: str = Field(description="Two sentences in Spanish for a purchasing analyst.")
-    factores: list[str] = Field(description="Main drivers of the order, in business language.")
-    nivel_riesgo: Literal["bajo", "medio", "alto"]
-    requiere_revision: bool
+__all__ = ["Explicacion"]

@@ -90,6 +90,41 @@ class Proposal(BaseModel):
         return self.model_dump(mode="json")
 
 
+# --- explanation outputs --------------------------------------------------------------
+
+
+class Explicacion(BaseModel):
+    """Structured business explanation of one replenishment proposal."""
+
+    resumen: str = Field(description="Two sentences in Spanish for a purchasing analyst.")
+    factores: list[str] = Field(description="Main drivers of the order, in business language.")
+    nivel_riesgo: Literal["bajo", "medio", "alto"]
+    requiere_revision: bool
+
+
+class LLMCallRecord(BaseModel):
+    """One attempt against the model; one row of the `llm_calls` table."""
+
+    attempt: int
+    model: str
+    prompt_version: str
+    latency_s: float = 0.0
+    tokens_in: int = 0
+    tokens_out: int = 0
+    raw: str = ""
+    error: str | None = None  # transport or format failure
+    guardrail_ok: bool | None = None  # None when there was no valid output to check
+    guardrail_issues: list[str] = Field(default_factory=list)
+
+
+class ExplanationOutcome(BaseModel):
+    """Final explanation plus the audit trail of how it was obtained."""
+
+    explicacion: Explicacion
+    status: Literal["ok", "retried", "fallback"]
+    calls: list[LLMCallRecord] = Field(default_factory=list)
+
+
 # --- ports (implemented by other layers, faked in tests) ------------------------------
 
 
@@ -101,6 +136,12 @@ class DemandForecaster(Protocol):
     def forecast(self, day: date) -> list[Forecast]:
         """Forecasts for every series at the end of `day`, using data up to `day` only."""
         ...
+
+
+class Explainer(Protocol):
+    """Implemented by the LLM layer: client + numeric guardrail + retry + fallback."""
+
+    def explain(self, proposal: Proposal) -> ExplanationOutcome: ...
 
 
 class InventorySource(Protocol):
