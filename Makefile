@@ -1,4 +1,5 @@
-.PHONY: setup check lint test fmt unpack slice clean-data data export-demo
+.PHONY: setup check lint test fmt unpack slice clean-data data export-demo \
+	load-bq features train forecast-sim
 
 setup:
 	uv sync
@@ -33,3 +34,18 @@ data: unpack slice clean-data
 export-demo:
 	uv run python -m reabasto.ingest.sap_export --date 2017-05-24
 	uv run python -m reabasto.ingest.sap_export --date 2017-05-25 --inject-errors
+
+# --- features and model ---
+# ENGINE=duckdb (default) writes $(DATA_DIR)/features/features.parquet; ENGINE=bigquery
+# materialises <dataset>.features. MLflow uses MLFLOW_TRACKING_URI from the environment.
+load-bq:
+	uv run python -m reabasto.ingest.load_bq
+
+features:
+	uv run python -m reabasto.features.build
+
+train:
+	uv run python -m reabasto.models.train
+
+forecast-sim:
+	uv run python -m reabasto.models.forecast_sim

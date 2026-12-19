@@ -1,0 +1,15 @@
+# Feature -> business name shown to purchasing analysts (and quoted by the LLM).
+# Definitions live in features/sql/features.sql. The origin is the end of day t.
+lag_7: "venta del mismo día de la semana, hace una semana"
+lag_14: "venta del mismo día de la semana, hace dos semanas"
+lag_28: "venta del mismo día de la semana, hace cuatro semanas"
+ma_7: "venta promedio diaria de la última semana"
+ma_28: "venta promedio diaria de las últimas cuatro semanas"
+std_28: "variabilidad de la venta en las últimas cuatro semanas"
+dow: "día de la semana"
+perishable: "artículo perecedero"
+horizon_days: "días que cubre el pedido"
+promo_days_h: "días con promoción en el periodo del pedido"
+holiday_days_h: "días feriados en el periodo del pedido"
+payday_days_h: "días de quincena en el periodo del pedido"
+earthquake: "periodo posterior al terremoto de abril de 2016"
