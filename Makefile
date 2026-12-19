@@ -1,4 +1,4 @@
-.PHONY: setup check lint test fmt unpack slice clean-data data export-demo simulate api send-export
+.PHONY: setup check lint test fmt unpack slice clean-data data export-demo simulate api send-export llm-eval
 
 setup:
 	uv sync
@@ -48,3 +48,11 @@ api:
 # usage: make send-export FILE=inbox/ventas_2017-05-24.csv (needs API_KEY in the environment)
 send-export:
 	API_URL=http://$(API_HOST):$(API_PORT) scripts/send_export.sh $(FILE)
+
+# --- llm ---
+# Explain N proposals with the configured LLM_PROVIDER and write metrics to $DATA_DIR/llm_eval.
+# make llm-eval N=10 PROMPT=explain_v2 [PROPOSALS=path.jsonl]
+N ?= 10
+PROMPT ?= explain_v2
+llm-eval:
+	uv run python scripts/llm_eval.py --n $(N) --prompt $(PROMPT) $(if $(PROPOSALS),--proposals $(PROPOSALS),)
