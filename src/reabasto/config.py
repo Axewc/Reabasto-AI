@@ -13,12 +13,13 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore")
 
+    # gateway = OpenAI-compatible endpoint (Ollama + Qwen locally); fake = tests, no network
     llm_provider: str = "fake"
-    anthropic_api_key: str = ""
-    llm_model: str = "claude-opus-5-5"
-    llm_effort: str = "low"
-    gateway_base_url: str = ""
-    gateway_api_key: str = ""
+    llm_model: str = "qwen3.5:9b"
+    llm_reasoning_effort: str = "none"
+    llm_timeout_s: float = 120.0
+    gateway_base_url: str = "http://localhost:11434/v1"
+    gateway_api_key: str = "ollama"
     gcp_project: str = ""
     bq_dataset: str = "reabasto"
     engine: str = "duckdb"

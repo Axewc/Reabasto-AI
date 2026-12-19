@@ -59,7 +59,7 @@ Hay dos almacenes con trabajos distintos. **SQLite** guarda el estado operativo:
 | Contribuciones tipo SHAP | Factores por predicción | modelo + fila → 3 factores principales | Contribuciones aditivas por predicción |
 | MLflow | Seguimiento y registro | corrida → métricas, artefactos, modelo `@champion` | El alias separa el entrenamiento del servicio |
 | Política y simulación | Cantidad a pedir e impacto | P90 y existencias → pedido; 12 semanas → MXN | Posición de inventario, lead time, venta perdida |
-| Claude API (`anthropic`) | Explicar cada propuesta | JSON de propuesta → `Explicacion` validada | Salida estructurada, guardrail, prompts versionados |
+| LLM local (Ollama + Qwen, vía `httpx`) | Explicar cada propuesta | JSON de propuesta → `Explicacion` validada | Salida estructurada, guardrail, prompts versionados |
 | Pydantic | Validación en las fronteras | payloads, salida del LLM, config | Validar donde entra el dato, no en medio del proceso |
 | FastAPI | Puerta única del sistema | HTTP → acciones y registros | La UI y el RPA son clientes de la misma API; idempotencia |
 | SQLite | Estado operativo y auditoría | propuestas, decisiones, logs | OLTP frente al OLAP de BigQuery |
@@ -162,7 +162,7 @@ Son unas 18 horas en seis bloques, más uno opcional. Primero va lo que da valor
   - No permite DML ni streaming.
 
   Por eso los datos limpios viven en Parquet y BigQuery se recrea con un comando.
-- Guarda la API key de Anthropic en `.env` y léela con `pydantic-settings`. Nunca va en el código.
+- Guarda la configuración del LLM (y cualquier key) en `.env` y léela con `pydantic-settings`. Nunca va en el código.
 - **Qué entender:** Application Default Credentials. El cliente de BigQuery encuentra las credenciales en el entorno sin una key en el código, y la API key del LLM sigue el mismo principio.
 - **Listo cuando:** `make check` (ruff + pytest) pasa y un script de Python consulta BigQuery.
 
@@ -247,11 +247,10 @@ Son unas 18 horas en seis bloques, más uno opcional. Primero va lo que da valor
 
 **LLM.** No decide nada: explica en lenguaje de negocio cada pedido que el modelo ya calculó.
 
-- **Interfaz:** `LLMClient` tiene un solo método, `explain(propuesta)`. Tres implementaciones:
-  - `AnthropicClient` (principal): usa el SDK `anthropic`. `client.messages.parse(..., output_format=Explicacion)` devuelve en `response.parsed_output` una instancia de Pydantic ya validada. El modelo y el esfuerzo vienen de la config: por defecto `claude-opus-5-5` con esfuerzo bajo, y `claude-haiku-5-5` como opción barata si el costo pesa. El prompt de sistema es fijo, así que se aprovecha el prompt caching.
-  - `GatewayClient` (alterno): un endpoint compatible con OpenAI, como el AI Gateway de Lovable. Antes de depender de él, confirma que su key funciona fuera de Lovable Cloud y que los términos lo permiten.
-    - **Modelo local con Ollama:** el mismo cliente sirve para `qwen3.5:9b` corriendo en la Mac (`GATEWAY_BASE_URL=http://localhost:11434/v1`; Ollama no revisa la key, pero el cliente necesita una cualquiera). No tiene costo por llamada y ningún dato sale del equipo. Es la opción para desarrollo y corridas repetidas; la demo sigue con `AnthropicClient`.
-    - Este cliente no tiene `messages.parse`: pide la salida con el esquema JSON de `Explicacion` y valídala con Pydantic. Si no valida, cuenta como falla y sigue la misma regla de reintento que el guardrail. Con un modelo de 9B, espera más fallas de formato que con Claude.
+- **Interfaz:** `LLMClient` tiene un solo método, `explain(propuesta, feedback=None)`. No se usa la API de Claude: el proyecto corre con un modelo local para no pagar créditos de API. Dos implementaciones:
+  - `GatewayClient` (principal): un endpoint compatible con OpenAI, en desarrollo `qwen3.5:9b` en Ollama (`GATEWAY_BASE_URL=http://localhost:11434/v1`; Ollama no revisa la key, pero el cliente necesita una cualquiera). No tiene costo por llamada y ningún dato sale del equipo. El mismo cliente sirve para cualquier otro endpoint compatible.
+    - Pide la salida con el esquema JSON de `Explicacion` y la valida con Pydantic. Si no valida, lanza `LLMOutputError` y cuenta como falla; el reintento lo decide el guardrail (le pasa `feedback`). Con un modelo de 9B, espera más fallas de formato que con un modelo grande.
+    - Qwen 3.5 es un modelo de razonamiento: con el razonamiento activo puede gastar todo el presupuesto de tokens pensando y devolver `content` vacío (en una prueba: 82 s y vacío, contra 1.7 s con `reasoning_effort: "none"`). Por eso `LLM_REASONING_EFFORT=none` es el valor por defecto.
   - `FakeLLMClient`: respuestas fijas para los tests, sin red.
 - **Prompts:** versionados en `llm/prompts/explain_v1.md`. La versión es el nombre del archivo más un hash de su contenido.
 - **Entrada:** un JSON por propuesta con:
@@ -264,11 +263,11 @@ Son unas 18 horas en seis bloques, más uno opcional. Primero va lo que da valor
   - Si falla, reintenta una vez y le dice al modelo qué números no existen.
   - Si vuelve a fallar, usa una plantilla determinística y marca `requiere_revision`.
   - La tasa de fallas es una métrica del sistema.
-- **Registro:** cada llamada guarda en `llm_calls` la versión del prompt, el modelo, la entrada, la salida, la latencia, los tokens de entrada y salida (de `response.usage`), el costo calculado con la tabla de precios de la config, el resultado del guardrail y los reintentos.
-- **Alcance y costo:** solo se explican las propuestas de `/plan/run` con pedido mayor que cero, nunca los días simulados. Antes de una corrida completa, mide los tokens de 10 propuestas y estima el costo.
+- **Registro:** cada llamada guarda en `llm_calls` la versión del prompt, el modelo, la entrada, la salida, la latencia, los tokens de entrada y salida (del campo `usage` de la respuesta), el resultado del guardrail y los reintentos.
+- **Alcance:** solo se explican las propuestas de `/plan/run` con pedido mayor que cero, nunca los días simulados. Antes de una corrida completa, mide la latencia de 10 propuestas y estima el tiempo total.
 - **Datos que salen al proveedor:** solo los campos del JSON de propuesta. No hay datos personales. Se documenta en `docs/data_flows.md`.
 - **Evaluación:** revisa a mano de 20 a 30 propuestas con una rúbrica de 3 criterios (fiel a los datos, útil para decidir y clara para alguien de compras). El puntaje promedio y la tasa de paso del guardrail van en `docs/llm_eval.md`.
-  - Corre las mismas propuestas con Claude y con `qwen3.5:9b`, y reporta para cada uno el puntaje, la tasa de paso del guardrail, la latencia y el costo. La comparación muestra qué se gana y qué se pierde con un modelo local.
+  - Reporta también la latencia por propuesta y la tasa de fallas de formato de `qwen3.5:9b`. Si más adelante se prueba otro modelo (por ejemplo `llama3.1`), se corren las mismas propuestas y se comparan.
 - **Qué entender:** salida estructurada frente a texto libre; por qué el guardrail vive fuera del modelo; la idempotencia; por qué la auditoría solo admite inserciones.
 - **Listo cuando:** una corrida desde la API (ingesta, plan, propuestas explicadas y una decisión) queda registrada de punta a punta.
 
