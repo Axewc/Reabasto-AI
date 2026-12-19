@@ -47,7 +47,7 @@ def create_app(
     container = Container(
         settings=settings,
         db_path=db_path or resolve_db_path(settings),
-        outbox_dir=outbox_dir or default_outbox_dir(),
+        outbox_dir=outbox_dir or default_outbox_dir(settings),
         clock=clock,
         inventory_factory=inventory_factory,
         _master_data=master_data,

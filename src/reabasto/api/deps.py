@@ -8,7 +8,6 @@ policy and LLM layers are wired in.
 
 from __future__ import annotations
 
-import os
 import sqlite3
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -88,8 +87,8 @@ def resolve_db_path(settings: Settings) -> Path:
     return path if path.is_absolute() else ROOT / path
 
 
-def default_outbox_dir() -> Path:
-    return Path(os.environ.get("OUTBOX_DIR", ROOT / "outbox"))
+def default_outbox_dir(settings: Settings) -> Path:
+    return settings.outbox_dir
 
 
 # --- container ------------------------------------------------------------------------

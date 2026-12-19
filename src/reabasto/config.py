@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     # "user:key,user2:key2". Each key maps to a user so the audit log knows who decided.
     api_keys: str = ""
     sqlite_path: str = "data/reabasto.sqlite"
+    outbox_dir: Path = ROOT / "outbox"  # SAP-style order files for the ERP
     mlflow_tracking_uri: str = "sqlite:///mlflow.db"
 
     def api_users(self) -> dict[str, str]:
