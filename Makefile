@@ -1,4 +1,4 @@
-.PHONY: setup check lint test fmt unpack slice clean-data data export-demo
+.PHONY: setup check lint test fmt unpack slice clean-data data export-demo simulate
 
 setup:
 	uv sync
@@ -33,3 +33,7 @@ data: unpack slice clean-data
 export-demo:
 	uv run python -m reabasto.ingest.sap_export --date 2017-05-24
 	uv run python -m reabasto.ingest.sap_export --date 2017-05-25 --inject-errors
+
+# --- policy and simulation ---
+simulate:
+	uv run python -m reabasto.policy.simulate
