@@ -36,6 +36,7 @@ packages = ["src/reabasto"]
 
 [tool.ruff]
 line-length = 100
+extend-exclude = [".claude"]
 src = ["src", "tests"]
 
 [tool.ruff.lint]
