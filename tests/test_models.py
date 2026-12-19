@@ -191,7 +191,8 @@ def test_contributions_add_up_and_top_factors_are_translated(features):
     assert np.allclose(full.sum(axis=1), model.predict(x), atol=1e-3)
 
     glossary = {"lag_7": "venta de hace una semana"}
-    out = top_factors(np.array([[1.0, -5.0, 2.0]]), ["lag_7", "ma_7", "dow"], glossary, scale=2)
+    names = ["lag_7", "ma_7", "perishable", "dow"]
+    out = top_factors(np.array([[1.0, -5.0, 50.0, 2.0]]), names, glossary, scale=2)
     assert out == [
         [
             Factor(feature="ma_7", nombre="ma_7", direccion="baja", unidades=10.0),

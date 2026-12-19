@@ -10,6 +10,11 @@ import xgboost as xgb
 
 from reabasto.domain import Factor
 
+# Fixed per item (H follows from perishable), so they shift the level of every forecast of
+# that item but never explain why this order differs from the last one. Their large
+# contributions only measure "dairy vs grocery" against the training average.
+STRUCTURAL = ("perishable", "horizon_days")
+
 
 def contributions(model: xgb.XGBRegressor, x: pd.DataFrame) -> np.ndarray:
     """(rows x features) additive contributions; the bias column is dropped.
@@ -27,12 +32,15 @@ def top_factors(
     glossary: Mapping[str, str],
     k: int = 3,
     scale: float = 1.0,
+    exclude: Sequence[str] = STRUCTURAL,
 ) -> list[list[Factor]]:
     """The k largest |contribution| per row, as business-language factors.
 
     `scale` is the P50 calibration factor, so units match the calibrated P50.
     """
-    order = np.argsort(-np.abs(contribs), axis=1, kind="stable")[:, :k]
+    keep = np.array([name not in exclude for name in feature_names])
+    magnitude = np.where(keep, np.abs(contribs), -1.0)
+    order = np.argsort(-magnitude, axis=1, kind="stable")[:, :k]
     rows = []
     for i, idx in enumerate(order):
         rows.append(
