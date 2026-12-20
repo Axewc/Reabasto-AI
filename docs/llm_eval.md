@@ -96,11 +96,12 @@ Automated metrics only, no rubric scores. Local `qwen3.5:9b` on Ollama
 | `explain_v1` | 40% | 60% (83%) | 10% | 0% | 38% | 19.3 s / 24.0 s | 10.3 s | 9,047 / 2,674 |
 | `explain_v2` | 60% | 40% (100%) | 0% | 0% | 29% | 12.7 s / 40.6 s | 8.7 s | 11,946 / 2,163 |
 | `explain_v3` | 100% | 0% | 0% | 0% | 0% | 12.0 s / 18.8 s | 12.0 s | 8,677 / 1,418 |
+| `explain_v4` | 100% | 0% | 0% | 0% | 0% | 10.2 s / 14.3 s | 10.2 s | 8,917 / 1,796 |
 
 - Nearly every rejection was a wrong `nivel_riesgo` (usually "bajo" when the position was
   under the P90). The model quoted numbers faithfully: the only invented number in 30
   attempts was a "50%".
-- `explain_v3` (the default) stops asking the model to derive the risk: `Proposal` now carries
+- `explain_v3` stops asking the model to derive the risk: `Proposal` now carries
   `nivel_riesgo` computed in code (`domain.risk_level`) and the prompt says to copy it. That
   removed the main failure and every retry. The guardrail still checks it.
 - `explain_v2` spells out each field and the risk rule. It costs about 50%
@@ -110,5 +111,9 @@ Automated metrics only, no rubric scores. Local `qwen3.5:9b` on Ollama
 - Half of the v2 summaries (5 of 10) had one sentence instead of two; v1 had 2 of 10. The
   guardrail does not count sentences, so the rubric's "Clara" criterion catches it.
   `explain_v3` asks more explicitly and still gets 8 of 10 single-sentence summaries: a
-  prompt alone does not fix it. The next step is structural (e.g. two schema fields, or
-  a sentence check in the guardrail at the cost of retries).
+  prompt alone does not fix it.
+- `explain_v4` (the default) fixes it with structure: the model returns two required
+  fields, `pedido` and `motivo`, and the client joins them into `resumen`
+  (`llm/schema.py`, one output format per prompt). With grammar-constrained decoding the
+  fields cannot be skipped: 10 of 10 summaries have two sentences, still with no retries.
+  The domain contract (`Explicacion`) did not change.

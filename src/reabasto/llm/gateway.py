@@ -5,7 +5,7 @@ from pydantic import ValidationError
 
 from reabasto.llm.base import LLMError, LLMOutputError, LLMResult
 from reabasto.llm.prompts import DEFAULT_PROMPT, build_user_message, load_prompt
-from reabasto.llm.schema import Explicacion
+from reabasto.llm.schema import output_format
 
 
 class GatewayClient:
@@ -32,6 +32,7 @@ class GatewayClient:
         self.reasoning_effort = reasoning_effort
         self.max_tokens = max_tokens
         self._system, self.prompt_version = load_prompt(prompt_name)
+        self.output = output_format(prompt_name)
         self._http = http or httpx.Client(
             base_url=base_url.rstrip("/"),
             headers={"Authorization": f"Bearer {api_key}"},
@@ -50,7 +51,7 @@ class GatewayClient:
             "max_tokens": self.max_tokens,
             "response_format": {
                 "type": "json_schema",
-                "json_schema": {"name": "Explicacion", "schema": Explicacion.model_json_schema()},
+                "json_schema": {"name": self.output.name, "schema": self.output.json_schema()},
             },
         }
         if self.reasoning_effort:
@@ -70,9 +71,11 @@ class GatewayClient:
         if choice.get("finish_reason") == "length":
             raise LLMOutputError("output cut off by max_tokens", raw)
         try:
-            explicacion = Explicacion.model_validate_json(raw)
+            explicacion = self.output.parse_json(raw)
         except ValidationError as e:
-            raise LLMOutputError(f"invalid Explicacion: {e.error_count()} error(s)", raw) from e
+            raise LLMOutputError(
+                f"invalid {self.output.name}: {e.error_count()} error(s)", raw
+            ) from e
 
         usage = data.get("usage", {})
         return LLMResult(

@@ -21,18 +21,18 @@ from pydantic import ValidationError
 
 from reabasto.llm.base import LLMError, LLMOutputError, LLMResult
 from reabasto.llm.prompts import DEFAULT_PROMPT, build_user_message, load_prompt
-from reabasto.llm.schema import Explicacion
+from reabasto.llm.schema import EXPLICACION, Explicacion, OutputFormat, output_format
 
 TOOL_NAME = "registrar_explicacion"
 TOOL_DESCRIPTION = "Registra la explicación estructurada de la propuesta de reabasto."
 
 
-def tool_config(force_tool: bool = True) -> dict:
+def tool_config(force_tool: bool = True, output: OutputFormat = EXPLICACION) -> dict:
     spec = {
         "toolSpec": {
             "name": TOOL_NAME,
             "description": TOOL_DESCRIPTION,
-            "inputSchema": {"json": Explicacion.model_json_schema()},
+            "inputSchema": {"json": output.json_schema()},
         }
     }
     config: dict[str, Any] = {"tools": [spec]}
@@ -50,7 +50,9 @@ def extract_json_text(text: str) -> str:
     return text[start : end + 1] if 0 <= start < end else text
 
 
-def parse_converse_output(response: dict) -> tuple[Explicacion, str]:
+def parse_converse_output(
+    response: dict, output: OutputFormat = EXPLICACION
+) -> tuple[Explicacion, str]:
     """(explanation, raw) from a Converse response; tool input first, then text JSON."""
     content = response.get("output", {}).get("message", {}).get("content", [])
     tool_inputs = [
@@ -65,11 +67,11 @@ def parse_converse_output(response: dict) -> tuple[Explicacion, str]:
     try:
         if tool_inputs:
             raw = json.dumps(tool_inputs[0], ensure_ascii=False)
-            return Explicacion.model_validate(tool_inputs[0]), raw
+            return output.parse_obj(tool_inputs[0]), raw
         raw = text
-        return Explicacion.model_validate_json(extract_json_text(text)), raw
+        return output.parse_json(extract_json_text(text)), raw
     except ValidationError as e:
-        raise LLMOutputError(f"invalid Explicacion: {e.error_count()} error(s)", raw) from e
+        raise LLMOutputError(f"invalid {output.name}: {e.error_count()} error(s)", raw) from e
 
 
 class BedrockClient:
@@ -94,6 +96,7 @@ class BedrockClient:
         self.timeout_s = timeout_s
         self.force_tool = force_tool
         self._system, self.prompt_version = load_prompt(prompt_name)
+        self.output = output_format(prompt_name)
         self._client = client
 
     @property
@@ -117,7 +120,7 @@ class BedrockClient:
                 {"role": "user", "content": [{"text": build_user_message(propuesta, feedback)}]}
             ],
             "inferenceConfig": {"maxTokens": self.max_tokens, "temperature": 0},
-            "toolConfig": tool_config(self.force_tool),
+            "toolConfig": tool_config(self.force_tool, self.output),
         }
 
     def explain(self, propuesta: dict, *, feedback: str | None = None) -> LLMResult:
@@ -133,7 +136,7 @@ class BedrockClient:
             raise LLMError(f"bedrock call failed: {e}") from e
         latency = time.perf_counter() - start
 
-        explicacion, raw = parse_converse_output(response)
+        explicacion, raw = parse_converse_output(response, self.output)
         usage = response.get("usage", {})
         return LLMResult(
             explicacion=explicacion,

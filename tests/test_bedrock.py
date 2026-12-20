@@ -19,6 +19,11 @@ GOOD = {
 USAGE = {"inputTokens": 310, "outputTokens": 72, "totalTokens": 382}
 
 
+# Client mechanics are tested with the classic `Explicacion` shape (prompts v1-v3);
+# the two-sentence wire shape of v4 has its own test.
+CLASSIC = "explain_v3"
+
+
 def converse_response(content: list[dict], stop: str = "tool_use") -> dict:
     return {
         "output": {"message": {"role": "assistant", "content": content}},
@@ -42,7 +47,7 @@ def stubbed():
         aws_secret_access_key="test",
     )
     with Stubber(raw) as stub:
-        yield BedrockClient(MODEL, client=raw), stub
+        yield BedrockClient(MODEL, client=raw, prompt_name=CLASSIC), stub
         stub.assert_no_pending_responses()
 
 
@@ -64,7 +69,7 @@ def test_forced_tool_happy_path_reports_usage(stubbed):
 
 
 def test_request_forces_the_explicacion_tool_and_carries_feedback():
-    client = BedrockClient(MODEL, client=object())
+    client = BedrockClient(MODEL, client=object(), prompt_name=CLASSIC)
     req = client.request(PROPUESTA, feedback="el número 999 no existe")
     tool = req["toolConfig"]["tools"][0]["toolSpec"]
     assert tool["name"] == TOOL_NAME
@@ -163,3 +168,36 @@ def test_get_client_bedrock_requires_model_id():
     assert isinstance(client, BedrockClient)
     assert (client.model, client.region, client.profile) == (MODEL, "us-east-1", "dev")
     assert client._client is None  # nothing touched AWS
+
+
+def test_v4_tool_schema_and_parse_join_two_sentences():
+    from reabasto.llm.bedrock import parse_converse_output, tool_config
+    from reabasto.llm.schema import output_format
+
+    fmt = output_format("explain_v4")
+    schema = tool_config(True, fmt)["tools"][0]["toolSpec"]["inputSchema"]["json"]
+    assert {"pedido", "motivo"} <= set(schema["required"])
+    response = {
+        "stopReason": "tool_use",
+        "output": {
+            "message": {
+                "content": [
+                    {
+                        "toolUse": {
+                            "toolUseId": "t1",
+                            "name": "registrar_explicacion",
+                            "input": {
+                                "pedido": "Se piden 40 piezas",
+                                "motivo": "Cubre el P90",
+                                "factores": [],
+                                "nivel_riesgo": "bajo",
+                                "requiere_revision": False,
+                            },
+                        }
+                    }
+                ]
+            }
+        },
+    }
+    explicacion, _ = parse_converse_output(response, fmt)
+    assert explicacion.resumen == "Se piden 40 piezas. Cubre el P90."
