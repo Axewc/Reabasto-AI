@@ -1,5 +1,5 @@
 .PHONY: setup check lint test fmt unpack slice clean-data data export-demo \
-	simulate api send-export llm-eval load-bq features train forecast-sim
+	simulate api send-export llm-eval load-bq features train forecast-sim app
 
 setup:
 	uv sync
@@ -71,3 +71,13 @@ train:
 
 forecast-sim:
 	uv run python -m reabasto.models.forecast_sim
+
+# --- app ---
+# Streamlit approval UI; talks only to the API (start it with `make api`).
+# Needs REABASTO_API_KEY (a key from the API's API_KEYS); REABASTO_API_URL defaults to
+# http://$(API_HOST):$(API_PORT).
+APP_PORT ?= 8501
+
+app:
+	REABASTO_API_URL=$${REABASTO_API_URL:-http://$(API_HOST):$(API_PORT)} \
+	uv run streamlit run app/streamlit_app.py --server.port $(APP_PORT) --server.headless true
