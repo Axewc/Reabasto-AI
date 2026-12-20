@@ -51,35 +51,33 @@ def build_master_data(settings: Settings) -> MasterData:
 
 
 def build_forecaster(settings: Settings) -> DemandForecaster:
-    # INTEGRATION POINT (models layer): MLflow @champion forecaster.
+    """MLflow `@champion` models + the feature engine selected by ENGINE."""
+    from mlflow.exceptions import MlflowException
+
+    from reabasto.features.engine import make_engine
+    from reabasto.models.forecaster import ChampionForecaster
+    from reabasto.models.registry import connect
+
+    engine = make_engine(settings, load_assumptions())
     try:
-        from reabasto.models import ChampionForecaster  # type: ignore[attr-defined]
-    except ImportError as exc:
+        return ChampionForecaster(engine, connect(settings.mlflow_tracking_uri))
+    except MlflowException as exc:
         raise IntegrationUnavailableError(
-            "El pronosticador (reabasto.models.ChampionForecaster) aún no está integrado."
+            "No hay modelos con alias champion en MLflow. Corre `make train` primero."
         ) from exc
-    return ChampionForecaster(settings)
 
 
 def build_propose(settings: Settings) -> ProposeFn:
-    # INTEGRATION POINT (policy layer): order-up-to proposal builder.
-    try:
-        from reabasto.policy import build_proposal
-    except ImportError as exc:
-        raise IntegrationUnavailableError(
-            "La política (reabasto.policy.build_proposal) aún no está integrada."
-        ) from exc
+    """Order-up-to policy (`reabasto.policy.build_proposal`)."""
+    from reabasto.policy import build_proposal
+
     return build_proposal
 
 
 def build_explainer(settings: Settings) -> Explainer:
-    # INTEGRATION POINT (LLM layer): client + numeric guardrail + retry + fallback.
-    try:
-        from reabasto.llm import get_explainer
-    except ImportError as exc:
-        raise IntegrationUnavailableError(
-            "El explicador (reabasto.llm.ExplanationService) aún no está integrado."
-        ) from exc
+    """LLM client from LLM_PROVIDER + numeric guardrail + retry + fallback."""
+    from reabasto.llm import get_explainer
+
     return get_explainer(settings)
 
 

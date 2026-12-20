@@ -42,7 +42,8 @@ class Settings(BaseSettings):
     plan_explain_limit: int = 20
     sqlite_path: str = "data/reabasto.sqlite"
     outbox_dir: Path = ROOT / "outbox"  # SAP-style order files for the ERP
-    mlflow_tracking_uri: str = "sqlite:///mlflow.db"
+    # Absolute by default so the API, scripts and worktrees share one registry.
+    mlflow_tracking_uri: str = f"sqlite:///{ROOT / 'mlflow.db'}"
 
     def api_users(self) -> dict[str, str]:
         """key -> user, parsed from API_KEYS."""

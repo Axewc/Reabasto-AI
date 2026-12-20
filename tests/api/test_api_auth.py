@@ -1,6 +1,3 @@
-import sys
-import types
-
 import pytest
 from api_support import ANA
 
@@ -41,11 +38,17 @@ def test_known_key_is_accepted(client):
     assert client.get("/loads", headers=ANA).status_code == 200
 
 
-def test_auth_runs_before_unwired_ports(make_app, monkeypatch):
-    # an empty models package stands in for "not integrated yet": 401 first, then 503
-    monkeypatch.setitem(sys.modules, "reabasto.models", types.ModuleType("reabasto.models"))
+def test_auth_runs_before_unavailable_ports(make_app, monkeypatch):
+    # e.g. no @champion model registered yet: 401 first, then 503 with the reason
+    from reabasto.api import deps
+    from reabasto.api.services.errors import IntegrationUnavailableError
+
+    def unavailable(settings):
+        raise IntegrationUnavailableError("No hay modelos con alias champion en MLflow.")
+
+    monkeypatch.setattr(deps, "build_forecaster", unavailable)
     client = make_app(forecaster=None)
     assert client.post("/plan/run", json={"fecha": "2017-05-24"}).status_code == 401
     r = client.post("/plan/run", json={"fecha": "2017-05-24"}, headers=ANA)
     assert r.status_code == 503
-    assert "aún no está integrad" in r.json()["detail"]
+    assert "champion" in r.json()["detail"]

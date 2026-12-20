@@ -59,7 +59,7 @@ llm-eval:
 
 # --- features and model ---
 # ENGINE=duckdb (default) writes $(DATA_DIR)/features/features.parquet; ENGINE=bigquery
-# materialises <dataset>.features. MLflow uses MLFLOW_TRACKING_URI from the environment.
+# materialises <dataset>.features. MLflow uses Settings.mlflow_tracking_uri (<repo>/mlflow.db).
 load-bq:
 	uv run python -m reabasto.ingest.load_bq
 
