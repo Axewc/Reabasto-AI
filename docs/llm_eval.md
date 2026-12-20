@@ -31,7 +31,7 @@ LLM_PROVIDER=gateway make llm-eval N=30 PROMPT=explain_v1  # same proposals, old
 make llm-eval N=30 PROPOSALS=$DATA_DIR/proposals.jsonl     # real proposals (JSONL of Proposal)
 ```
 
-Until `/plan/run` produces real proposals, the harness uses a seeded synthetic generator
+By default the harness uses a seeded synthetic generator
 (`reabasto.llm.evaluation.synthetic_proposals`) that follows the domain formulas
 (S = calibrated P90, `cantidad = max(0, S - posicion)`, coverage = `(posicion + cantidad) / (p50 / H)`)
 and covers the three risk levels.
@@ -89,7 +89,8 @@ usually less useful.
 ## Smoke runs
 
 Automated metrics only, no rubric scores. Local `qwen3.5:9b` on Ollama
-(`LLM_REASONING_EFFORT=none`), the same 10 synthetic proposals (seed 42), 2026-12-18.
+(`LLM_REASONING_EFFORT=none`), the same 10 synthetic proposals (seed 42). `explain_v1` to
+`explain_v3` ran on 2026-12-18 and `explain_v4` on 2026-12-20.
 
 | Prompt | First pass | Retry (fixed) | Fallback | Format failures | Risk mismatch (per valid output) | Latency p50 / p95 per proposal | Call p50 | Tokens in / out |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
