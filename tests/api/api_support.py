@@ -151,7 +151,7 @@ def export_frame(day: date = DAY) -> pl.DataFrame:
         }
     )
     items = pl.DataFrame({"item_nbr": [100, 200], "uom": ["PC", "KG"]})
-    return build_export(sales, items, day)
+    return build_export(sales, items, day, cover_days=(2.0, 6.0))  # low stock: orders
 
 
 def csv_bytes(df: pl.DataFrame) -> bytes:

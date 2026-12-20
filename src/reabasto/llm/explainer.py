@@ -21,11 +21,18 @@ from collections.abc import Callable
 from reabasto.domain import ExplanationOutcome, Explicacion, LLMCallRecord, Proposal
 from reabasto.llm.base import LLMClient, LLMError, LLMOutputError
 from reabasto.llm.guardrail import check_explanation, proposal_risk
+from reabasto.llm.schema import EXPLICACION
 
 FORMAT_FEEDBACK = (
-    "La salida no fue un JSON válido con las claves resumen, factores, nivel_riesgo y "
-    "requiere_revision ({error}). Responde solo con ese objeto JSON."
+    "La salida no fue un JSON válido con las claves {keys} ({error}). "
+    "Responde solo con ese objeto JSON."
 )
+
+
+def format_feedback(client: object, error: Exception) -> str:
+    """Name the keys of the shape this client's prompt asks for (v4 differs from v1-v3)."""
+    output = getattr(client, "output", EXPLICACION)
+    return FORMAT_FEEDBACK.format(keys=", ".join(output.model.model_fields), error=error)
 
 
 class ExplanationService:
@@ -79,7 +86,7 @@ class ExplanationService:
             record = LLMCallRecord(
                 **base, latency_s=self._clock() - start, raw=e.raw, error=_error_text(e)
             )
-            return record, None, FORMAT_FEEDBACK.format(error=e)
+            return record, None, format_feedback(self.client, e)
         except LLMError as e:
             record = LLMCallRecord(**base, latency_s=self._clock() - start, error=_error_text(e))
             return record, None, None

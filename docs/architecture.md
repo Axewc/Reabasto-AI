@@ -205,7 +205,7 @@ flowchart LR
 ### Dónde se pide una explicación
 
 Un modelo local tarda unos 10 s por explicación y un día tiene hasta una propuesta por
-serie (953 con pedido para el 2017-05-24), así que explicar todo dentro de `/plan/run` lo
+serie (657 con pedido para el 2017-05-24), así que explicar todo dentro de `/plan/run` lo
 bloquearía horas. `api/services/explanations.py` separa la explicación del plan:
 
 | Endpoint | Qué explica |

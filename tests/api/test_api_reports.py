@@ -39,7 +39,8 @@ def test_llm_stats_aggregation():
     assert stats.retry_rate == 0.25 and stats.fallback_rate == 0.25
     assert stats.calls == 6
     assert stats.first_pass_guardrail_rate == 0.5  # 2 of 4 first attempts passed
-    assert stats.format_error_rate == round(1 / 6, 4)
+    assert stats.format_error_rate == 0.0  # "timeout" is a transport failure
+    assert stats.transport_error_rate == round(1 / 6, 4)
     assert stats.latency.mean_s == round(25 / 6, 4)
     assert stats.latency.p50_s == 3.0 and stats.latency.p95_s == 10.0
     by_model = {m.model: m for m in stats.by_model}

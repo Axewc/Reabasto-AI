@@ -254,11 +254,11 @@ curl -s "http://127.0.0.1:8000/orders/export?fecha=2017-05-24" -H "X-API-Key: $A
 `outbox/orders_20170524.csv`. A dry run of these steps against the real data (with
 `LLM_PROVIDER=fake`) gave: the 2017-05-24 load accepted with score 0.962 (921 rows, one
 return warning); the 2017-05-25 load rejected with score 0.538 (unknown plant, duplicate
-key, fractional quantity under PC, negative stock); 1,000 proposals for 2017-05-24, 953
+key, fractional quantity under PC, negative stock); 1,000 proposals for 2017-05-24, 657
 of them with an order.
 
 `/plan/run` explains at most `PLAN_EXPLAIN_LIMIT` proposals (default 20), riskiest first.
-At about 10 s per explanation, all 953 would take roughly 2.7 hours, so the rest are
+At about 10 s per explanation, all 657 would take almost 2 hours, so the rest are
 explained on demand with `POST /plan/explain` (next batch) or
 `POST /proposals/{id}/explain` (one proposal).
 
@@ -333,7 +333,7 @@ What is sent to a provider and what is logged is listed in
 | Limitation | What it means here |
 | --- | --- |
 | Censored demand | The dataset records sales. On a day without stock there is no sale, so the model learns sales and the simulation replays sales. Both policies are scored on the same history, and true lost sales stay invisible. |
-| Simulated stock | The dataset has no stock. `LABST` in the export is a seeded multiple of that day's sales (2 to 6 times, plus 0 to 3 units). It drives the live proposals and their risk level: in the dry run, 850 of the 1,000 proposals for 2017-05-24 were "alto", because two to six days of stock rarely cover a 4- or 8-day P50. The simulation does not use it; it starts each policy at its own target. |
+| Simulated stock | The dataset has no stock. `LABST` in the export is a seeded number of days of cover, uniform between 1 and 12, of the series' 28-day average sales (plus 0 to 3 units). It drives the live proposals and their risk level: for 2017-05-24, 657 of the 1,000 proposals have an order, and the risk mix is 45% alto, 20% medio and 34% bajo. The simulation does not use it; it starts each policy at its own target. |
 | Assumed costs and lead times | Unit cost, holding cost, lost margin and lead times are declared in `config/assumptions.yaml`. The MXN figure moves with them. |
 | The forecaster reads the clean history | `/plan/run` builds features from `data/clean/sales.parquet`. Accepted loads store their stock in SQLite and a copy of their rows in `data/ingested/`, but those sales are not appended to the history the model reads. Planning only works for dates inside the clean data (up to 2017-08-15). |
 | No items sold by weight in the slice | All 200 selected items are `PC`. The `KG` paths (rounding to 0.1, quality rule Q07) are covered by unit tests only. |

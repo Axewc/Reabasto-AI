@@ -153,10 +153,16 @@ def _flatten(value: object) -> Iterable[float]:
             yield from _flatten(v)
 
 
+NON_BUSINESS_FIELDS = frozenset({"modelo_version"})
+
+
 def allowed_values(payload: dict, fecha: date | None = None) -> set[float]:
     """Every number the explanation may quote: payload values (nested, and digits inside
     strings such as feature names), the date parts and the number of factors."""
-    values = {abs(v) for v in _flatten(payload)}
+    # Bookkeeping strings (model version ids like "p50:v2") are not business data;
+    # their digits would otherwise whitelist 50, 90 and 2 for every proposal.
+    business = {k: v for k, v in payload.items() if k not in NON_BUSINESS_FIELDS}
+    values = {abs(v) for v in _flatten(business)}
     if fecha is not None:
         values |= {float(fecha.year), float(fecha.month), float(fecha.day)}
     values.add(float(len(payload.get("factores", []))))

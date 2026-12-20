@@ -178,3 +178,14 @@ def test_fallback_is_two_spanish_sentences_with_the_order():
     assert e.resumen.count(". ") == 1 and e.resumen.endswith(".")
     assert "43 piezas" in e.resumen and "SKU 105574" in e.resumen
     assert e.factores == ["venta de hace una semana: sube la demanda estimada en 3.2 piezas."]
+
+
+def test_format_feedback_names_the_keys_of_the_prompt_shape():
+    from reabasto.llm.explainer import format_feedback
+    from reabasto.llm.schema import output_format
+
+    class V4Client:
+        output = output_format("explain_v4")
+
+    assert "pedido, motivo" in format_feedback(V4Client(), ValueError("x"))
+    assert "resumen" in format_feedback(object(), ValueError("x"))

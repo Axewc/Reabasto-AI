@@ -195,3 +195,10 @@ def test_wrong_risk_level_is_flagged_with_expected_value():
     assert not result.risk_ok and not result.ok
     assert result.invalid_numbers == ()
     assert '"alto"' in result.feedback()
+
+
+def test_model_version_digits_do_not_whitelist_numbers():
+    from reabasto.llm.guardrail import allowed_values
+
+    values = allowed_values({"cantidad": 7.0, "modelo_version": "reabasto-demand-p50:v2"})
+    assert 50.0 not in values and 2.0 not in values and 7.0 in values

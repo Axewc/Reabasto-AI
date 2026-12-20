@@ -42,7 +42,8 @@ class LLMStats(BaseModel):
     fallback_rate: float | None
     calls: int
     first_pass_guardrail_rate: float | None
-    format_error_rate: float | None
+    format_error_rate: float | None  # model answered but the output was invalid
+    transport_error_rate: float | None  # timeout, HTTP or provider error
     latency: LatencyStats
     by_model: list[ModelUsage]
 
@@ -102,10 +103,18 @@ def aggregate_llm_stats(statuses: list[str], calls: list[StoredLLMCall]) -> LLMS
         fallback_rate=_rate(counts["fallback"], len(statuses)),
         calls=len(calls),
         first_pass_guardrail_rate=_rate(sum(1 for c in first if c.guardrail_ok), len(first)),
-        format_error_rate=_rate(sum(1 for c in calls if c.error), len(calls)),
+        format_error_rate=_rate(sum(1 for c in calls if _is_format_error(c.error)), len(calls)),
+        transport_error_rate=_rate(
+            sum(1 for c in calls if c.error and not _is_format_error(c.error)), len(calls)
+        ),
         latency=latency_stats(calls),
         by_model=usage_by_model(calls),
     )
+
+
+def _is_format_error(error: str | None) -> bool:
+    """The explainer records errors as "<ExceptionClass>: message"."""
+    return bool(error) and error.startswith("LLMOutputError")
 
 
 class ReportService:

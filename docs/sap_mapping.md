@@ -10,7 +10,7 @@ field names so the downstream pipeline reads it as it would a real ERP extract.
 | MATNR | VBRP | Material number | `item_nbr` |
 | FKIMG | VBRP | Billed quantity (net of returns; negative = return) | `unit_sales - returns` |
 | MEINS | VBRP | Base unit of measure (`KG` for items sold by weight, `PC` otherwise) | derived: `KG` if the item was ever sold in fractional quantities |
-| LABST | MARD | Unrestricted-use stock | **simulated** (seeded multiple of the day's sales) |
+| LABST | MARD | Unrestricted-use stock | **simulated** (seeded 1 to 12 days of cover over the 28-day average sales) |
 
 ## Notes
 
