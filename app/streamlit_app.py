@@ -499,7 +499,9 @@ def main() -> None:
             st.rerun()
 
     show_flashes()
-    tabs = st.tabs(["Propuestas", "Impacto", "Calidad", "LLM"])
+    names = ["Propuestas", "Impacto", "Calidad", "LLM"]
+    requested = st.query_params.get("tab")  # deep link, e.g. ?tab=Impacto
+    tabs = st.tabs(names, default=requested if requested in names else None)
     with tabs[0]:
         guarded(render_proposals, client, day)
     with tabs[1]:
