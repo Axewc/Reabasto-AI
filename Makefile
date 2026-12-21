@@ -18,10 +18,13 @@ fmt:
 	uv run ruff format .
 
 # --- data pipeline (run in this order, or just `make data`) ---
+# DATA_DIR from the environment (as the Python settings read it); default ./data
+DATA_DIR ?= data
+
 unpack:
-	@mkdir -p data/csv
+	@mkdir -p $(DATA_DIR)/csv
 	@for f in items stores holidays_events oil transactions; do \
-		7zz e -y -bso0 -bsp0 -odata/csv data/raw/$$f.csv.7z; done
+		7zz e -y -bso0 -bsp0 -o$(DATA_DIR)/csv $(DATA_DIR)/raw/$$f.csv.7z; done
 
 slice:
 	uv run python scripts/run_slice.py

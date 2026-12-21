@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     # Proposals explained inside /plan/run (riskiest first); -1 = all. The rest are
     # explained on demand, because a local model takes ~10 s per proposal.
     plan_explain_limit: int = 20
-    sqlite_path: str = "data/reabasto.sqlite"
+    sqlite_path: Path | None = None  # default: $DATA_DIR/reabasto.sqlite
     outbox_dir: Path = ROOT / "outbox"  # SAP-style order files for the ERP
     # Absolute by default so the API, scripts and worktrees share one registry.
     mlflow_tracking_uri: str = f"sqlite:///{ROOT / 'mlflow.db'}"

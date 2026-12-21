@@ -298,7 +298,7 @@ Settings are read from the environment or `.env` (see [`.env.example`](.env.exam
 
 | Key | Default in `.env.example` | Meaning |
 | --- | --- | --- |
-| `DATA_DIR` | `<repo>/data` | where data, features, forecasts and results live; useful to share one copy between git worktrees |
+| `DATA_DIR` | `<repo>/data` | where raw and clean data, features, forecasts, results and the SQLite database live; useful to share one copy between git worktrees. `make unpack` reads it from the environment, not from `.env` |
 | `LLM_PROVIDER` | `gateway` | `gateway`, `bedrock` or `fake`. Without a `.env` the code default is `fake` |
 | `LLM_MODEL` | `qwen3.5:9b` | model name sent to the gateway |
 | `LLM_REASONING_EFFORT` | `none` | turns Qwen's thinking off; with it on, the model can spend the whole token budget and return nothing |
@@ -311,7 +311,7 @@ Settings are read from the environment or `.env` (see [`.env.example`](.env.exam
 | `GCP_PROJECT`, `BQ_DATASET` | empty, `reabasto` | only for `ENGINE=bigquery` and `make load-bq`; auth through Application Default Credentials |
 | `API_KEYS` | empty | `user:key` pairs separated by commas |
 | `PLAN_EXPLAIN_LIMIT` | `20` | explanations inside `/plan/run`; `-1` explains all |
-| `SQLITE_PATH` | `data/reabasto.sqlite` | operational database, relative to the repo root |
+| `SQLITE_PATH` | `$DATA_DIR/reabasto.sqlite` | operational database; a relative path is resolved from the repo root |
 | `OUTBOX_DIR` | `<repo>/outbox` | where order CSVs are written |
 | `MLFLOW_TRACKING_URI` | `sqlite:///<repo>/mlflow.db` | MLflow backend; artifacts go to `mlruns/` next to it |
 

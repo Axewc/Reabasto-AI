@@ -1,6 +1,8 @@
 """Bounded explanation batches in /plan/run, plus on-demand explanation."""
 
-from api_support import ANA, DAY, proposal_id, upload, valid_export
+import sqlite3
+
+from api_support import ANA, BETO, DAY, proposal_id, upload, valid_export
 
 
 def plan(client, **body):
@@ -57,3 +59,16 @@ def test_changed_proposal_loses_its_stale_explanation(client, forecaster):
     ).json()
     assert (1, 100) not in explained_keys(client)
     assert body["explanations_pending"] >= 1
+
+
+def test_batch_explanations_are_audited_once_per_batch_with_their_user(client, settings):
+    body = plan(client, explain_limit=0)
+    client.post("/plan/explain", json={"fecha": DAY.isoformat(), "limit": 1}, headers=BETO)
+    client.post("/plan/explain", json={"fecha": DAY.isoformat(), "limit": 0}, headers=BETO)
+    conn = sqlite3.connect(settings.sqlite_path)
+    rows = conn.execute(
+        "SELECT user, entity_id, detail FROM audit_log WHERE action = 'plan.explain'"
+    ).fetchall()
+    # the zero-limit plan run and the empty batch explained nothing: no rows for them
+    remaining = body["with_order"] - 1
+    assert rows == [("beto", DAY.isoformat(), f'{{"explained": 1, "remaining": {remaining}}}')]

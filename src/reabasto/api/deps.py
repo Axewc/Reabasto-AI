@@ -82,6 +82,8 @@ def build_explainer(settings: Settings) -> Explainer:
 
 
 def resolve_db_path(settings: Settings) -> Path:
+    if settings.sqlite_path is None:
+        return settings.data_dir / "reabasto.sqlite"
     path = Path(settings.sqlite_path)
     return path if path.is_absolute() else ROOT / path
 

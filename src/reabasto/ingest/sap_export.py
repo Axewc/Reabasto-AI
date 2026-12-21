@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 
-from reabasto.config import ROOT
+from reabasto.config import ROOT, Settings
 
 COLUMNS = ["FKDAT", "WERKS", "MATNR", "FKIMG", "MEINS", "LABST"]
 
@@ -77,8 +77,9 @@ def main() -> None:
     p.add_argument("--inject-errors", action="store_true")
     args = p.parse_args()
 
-    sales = pl.read_parquet(ROOT / "data/clean/sales.parquet")
-    items = pl.read_parquet(ROOT / "data/clean/items.parquet")
+    clean = Settings().data_dir / "clean"
+    sales = pl.read_parquet(clean / "sales.parquet")
+    items = pl.read_parquet(clean / "items.parquet")
     df = build_export(sales, items, args.date)
     if args.inject_errors:
         df = inject_errors(df)

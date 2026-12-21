@@ -57,8 +57,11 @@ class ExplanationService:
         self.llm_calls = LLMCallRepository(conn)
         self.audit = AuditRepository(conn)
 
-    def explain_pending(self, fecha: date, limit: int | None) -> ExplainBatchResult:
-        """Explain up to `limit` pending proposals with an order (None = all)."""
+    def explain_pending(self, fecha: date, limit: int | None, user: str) -> ExplainBatchResult:
+        """Explain up to `limit` pending proposals with an order (None = all).
+
+        One audit row per batch that explained something, so the log says who spent
+        LLM time on which day without one row per proposal."""
         result = ExplainBatchResult(fecha=fecha)
         candidates = [
             p for p in self.proposals.find(fecha=fecha, status="pending") if p.cantidad > 0
@@ -71,6 +74,16 @@ class ExplanationService:
             self._explain(record)
             result.explained += 1
         result.remaining = len(todo) - result.explained
+        if result.explained:
+            with transaction(self.conn):
+                self.audit.append(
+                    at=self.clock(),
+                    user=user,
+                    action="plan.explain",
+                    entity="plan",
+                    entity_id=fecha.isoformat(),
+                    detail={"explained": result.explained, "remaining": result.remaining},
+                )
         return result
 
     def explain_one(self, proposal_id: int, user: str) -> None:
