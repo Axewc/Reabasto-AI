@@ -13,18 +13,42 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore")
 
+    # Where data/ lives (raw, clean, features, forecasts). Override to share one copy
+    # between git worktrees.
+    data_dir: Path = ROOT / "data"
+
+    # gateway = OpenAI-compatible endpoint (Ollama + Qwen locally)
+    # bedrock = AWS Bedrock Converse API (credentials from the boto3 default chain)
+    # fake    = tests, no network
     llm_provider: str = "fake"
-    anthropic_api_key: str = ""
-    llm_model: str = "claude-opus-5-5"
-    llm_effort: str = "low"
-    gateway_base_url: str = ""
-    gateway_api_key: str = ""
+    llm_model: str = "qwen3.5:9b"
+    llm_reasoning_effort: str = "none"
+    llm_prompt: str = "explain_v4"  # file in llm/prompts; never edit a released prompt
+    llm_timeout_s: float = 120.0
+    gateway_base_url: str = "http://localhost:11434/v1"
+    gateway_api_key: str = "ollama"
+    bedrock_region: str = "us-west-2"
+    bedrock_model_id: str = ""
+    aws_profile: str = ""  # empty = default credential chain (env, SSO, instance role)
+
     gcp_project: str = ""
     bq_dataset: str = "reabasto"
-    engine: str = "duckdb"
+    engine: str = "duckdb"  # duckdb | bigquery
+
+    # "user:key,user2:key2". Each key maps to a user so the audit log knows who decided.
     api_keys: str = ""
+    # Proposals explained inside /plan/run (riskiest first); -1 = all. The rest are
+    # explained on demand, because a local model takes ~10 s per proposal.
+    plan_explain_limit: int = 20
     sqlite_path: str = "data/reabasto.sqlite"
-    mlflow_tracking_uri: str = "sqlite:///mlflow.db"
+    outbox_dir: Path = ROOT / "outbox"  # SAP-style order files for the ERP
+    # Absolute by default so the API, scripts and worktrees share one registry.
+    mlflow_tracking_uri: str = f"sqlite:///{ROOT / 'mlflow.db'}"
+
+    def api_users(self) -> dict[str, str]:
+        """key -> user, parsed from API_KEYS."""
+        pairs = (p.split(":", 1) for p in self.api_keys.split(",") if ":" in p)
+        return {key.strip(): user.strip() for user, key in pairs if key.strip()}
 
 
 class FamilyAssumptions(BaseModel):

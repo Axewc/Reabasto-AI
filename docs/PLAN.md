@@ -59,7 +59,7 @@ Hay dos almacenes con trabajos distintos. **SQLite** guarda el estado operativo:
 | Contribuciones tipo SHAP | Factores por predicción | modelo + fila → 3 factores principales | Contribuciones aditivas por predicción |
 | MLflow | Seguimiento y registro | corrida → métricas, artefactos, modelo `@champion` | El alias separa el entrenamiento del servicio |
 | Política y simulación | Cantidad a pedir e impacto | P90 y existencias → pedido; 12 semanas → MXN | Posición de inventario, lead time, venta perdida |
-| Claude API (`anthropic`) | Explicar cada propuesta | JSON de propuesta → `Explicacion` validada | Salida estructurada, guardrail, prompts versionados |
+| LLM: Qwen local (Ollama, vía `httpx`); Bedrock como destino | Explicar cada propuesta | JSON de propuesta → `Explicacion` validada | Salida estructurada, guardrail, prompts versionados, cambiar de proveedor por config |
 | Pydantic | Validación en las fronteras | payloads, salida del LLM, config | Validar donde entra el dato, no en medio del proceso |
 | FastAPI | Puerta única del sistema | HTTP → acciones y registros | La UI y el RPA son clientes de la misma API; idempotencia |
 | SQLite | Estado operativo y auditoría | propuestas, decisiones, logs | OLTP frente al OLAP de BigQuery |
@@ -79,6 +79,13 @@ Hay dos almacenes con trabajos distintos. **SQLite** guarda el estado operativo:
 | Explicación | SQLite `llm_calls` | `resumen`, `factores`, `nivel_riesgo`, `requiere_revision` | `LLMClient` | UI |
 | Decisión | SQLite `decisions` y `audit_log` | propuesta, acción, cantidad final, comentario, usuario, hora | `/decision` | export de pedidos |
 | Pedido | `outbox/orders_YYYYMMDD.csv` | EBELN, EBELP, MATNR, WERKS, MENGE, MEINS, EINDT | `/orders/export` | ERP (simulado) |
+
+En código, los tipos que cruzan capas viven en `src/reabasto/domain.py`: `Forecast`, `Proposal`, `Factor`, `Explicacion` y el registro de cada llamada al LLM. Ahí también están los puertos que cada capa implementa y las demás solo usan: `DemandForecaster` (modelos), `InventorySource` (estado) y `Explainer` (LLM). Así la API se prueba con fakes, y cambiar el modelo o el proveedor del LLM no la toca.
+
+**Convención de tiempos** (la comparten el modelo, la política y la simulación):
+- Se decide al **cierre del día t**, con la venta de t ya conocida.
+- Un pedido hecho al cierre de t pasa L días completos en tránsito y está disponible al **inicio de t + L + 1**.
+- Con revisión diaria, ese pedido debe cubrir la demanda de t+1 a t+H, con H = L + 1. Esa suma es el target `y_h`.
 
 ## Datos y supuestos
 
@@ -162,7 +169,7 @@ Son unas 18 horas en seis bloques, más uno opcional. Primero va lo que da valor
   - No permite DML ni streaming.
 
   Por eso los datos limpios viven en Parquet y BigQuery se recrea con un comando.
-- Guarda la API key de Anthropic en `.env` y léela con `pydantic-settings`. Nunca va en el código.
+- Guarda la configuración del LLM (y cualquier key) en `.env` y léela con `pydantic-settings`. Nunca va en el código.
 - **Qué entender:** Application Default Credentials. El cliente de BigQuery encuentra las credenciales en el entorno sin una key en el código, y la API key del LLM sigue el mismo principio.
 - **Listo cuando:** `make check` (ruff + pytest) pasa y un script de Python consulta BigQuery.
 
@@ -247,10 +254,17 @@ Son unas 18 horas en seis bloques, más uno opcional. Primero va lo que da valor
 
 **LLM.** No decide nada: explica en lenguaje de negocio cada pedido que el modelo ya calculó.
 
-- **Interfaz:** `LLMClient` tiene un solo método, `explain(propuesta)`. Tres implementaciones:
-  - `AnthropicClient` (principal): usa el SDK `anthropic`. `client.messages.parse(..., output_format=Explicacion)` devuelve en `response.parsed_output` una instancia de Pydantic ya validada. El modelo y el esfuerzo vienen de la config: por defecto `claude-opus-5-5` con esfuerzo bajo, y `claude-haiku-5-5` como opción barata si el costo pesa. El prompt de sistema es fijo, así que se aprovecha el prompt caching.
-  - `GatewayClient` (alterno): un endpoint compatible con OpenAI, como el AI Gateway de Lovable. Antes de depender de él, confirma que su key funciona fuera de Lovable Cloud y que los términos lo permiten.
+- **Interfaz:** `LLMClient` tiene un solo método, `explain(propuesta, feedback=None)`. No se usa la API de Claude: el proyecto corre con un modelo local para no pagar créditos de API. `LLM_PROVIDER` elige entre tres implementaciones sin tocar el resto del sistema:
+  - `GatewayClient` (principal): un endpoint compatible con OpenAI, en desarrollo `qwen3.5:9b` en Ollama (`GATEWAY_BASE_URL=http://localhost:11434/v1`; Ollama no revisa la key, pero el cliente necesita una cualquiera). No tiene costo por llamada y ningún dato sale del equipo. El mismo cliente sirve para cualquier otro endpoint compatible.
+    - Pide la salida con el esquema JSON de `Explicacion` y la valida con Pydantic. Si no valida, lanza `LLMOutputError` y cuenta como falla; el reintento lo decide el guardrail (le pasa `feedback`). Con un modelo de 9B, espera más fallas de formato que con un modelo grande.
+    - Qwen 3.5 es un modelo de razonamiento: con el razonamiento activo puede gastar todo el presupuesto de tokens pensando y devolver `content` vacío (en una prueba: 82 s y vacío, contra 1.7 s con `reasoning_effort: "none"`). Por eso `LLM_REASONING_EFFORT=none` es el valor por defecto.
+  - `BedrockClient` (despliegue, opcional): AWS Bedrock con la API Converse de `boto3`. Solo el LLM se mueve a AWS; la app sigue local.
+    - El ID del modelo y la región vienen de la config (`BEDROCK_MODEL_ID`, `BEDROCK_REGION`). Qwen en Bedrock no es el mismo modelo que el 9B local: las cifras de la evaluación salen del modelo que realmente se usa.
+    - La salida estructurada se pide con una herramienta (tool use) cuyo esquema es `Explicacion`; si el modelo responde en texto, se intenta leer el JSON. En cualquier caso valida Pydantic y decide el guardrail.
+    - Las credenciales salen de la cadena estándar de `boto3` (`aws sso login` o un perfil), nunca de keys en `.env`. Es el mismo principio que Application Default Credentials en Google.
+    - La disponibilidad cambia por modelo y región: se revisa la model card antes de elegir. Bedrock cobra por token, así que antes de una corrida completa se miden 10 propuestas.
   - `FakeLLMClient`: respuestas fijas para los tests, sin red.
+- **Explicador:** `ExplanationService` junta el cliente, el guardrail, el reintento y la plantilla, y devuelve la explicación con el registro de cada intento. La API solo conoce esa interfaz (`Explainer` en `domain.py`).
 - **Prompts:** versionados en `llm/prompts/explain_v1.md`. La versión es el nombre del archivo más un hash de su contenido.
 - **Entrada:** un JSON por propuesta con:
   - SKU, tienda, fecha, existencia y en tránsito.
@@ -262,10 +276,11 @@ Son unas 18 horas en seis bloques, más uno opcional. Primero va lo que da valor
   - Si falla, reintenta una vez y le dice al modelo qué números no existen.
   - Si vuelve a fallar, usa una plantilla determinística y marca `requiere_revision`.
   - La tasa de fallas es una métrica del sistema.
-- **Registro:** cada llamada guarda en `llm_calls` la versión del prompt, el modelo, la entrada, la salida, la latencia, los tokens de entrada y salida (de `response.usage`), el costo calculado con la tabla de precios de la config, el resultado del guardrail y los reintentos.
-- **Alcance y costo:** solo se explican las propuestas de `/plan/run` con pedido mayor que cero, nunca los días simulados. Antes de una corrida completa, mide los tokens de 10 propuestas y estima el costo.
+- **Registro:** cada llamada guarda en `llm_calls` la versión del prompt, el modelo, la entrada, la salida, la latencia, los tokens de entrada y salida (del campo `usage` de la respuesta), el resultado del guardrail y los reintentos.
+- **Alcance:** solo se explican las propuestas de `/plan/run` con pedido mayor que cero, nunca los días simulados. Antes de una corrida completa, mide la latencia de 10 propuestas y estima el tiempo total.
 - **Datos que salen al proveedor:** solo los campos del JSON de propuesta. No hay datos personales. Se documenta en `docs/data_flows.md`.
 - **Evaluación:** revisa a mano de 20 a 30 propuestas con una rúbrica de 3 criterios (fiel a los datos, útil para decidir y clara para alguien de compras). El puntaje promedio y la tasa de paso del guardrail van en `docs/llm_eval.md`.
+  - Reporta también la latencia por propuesta y la tasa de fallas de formato de `qwen3.5:9b`. Cuando haya cuenta de AWS, se corren las mismas propuestas con el modelo de Bedrock y se comparan puntaje, tasa de paso, latencia y costo. Esa tabla muestra qué se gana y qué se pierde con cada proveedor.
 - **Qué entender:** salida estructurada frente a texto libre; por qué el guardrail vive fuera del modelo; la idempotencia; por qué la auditoría solo admite inserciones.
 - **Listo cuando:** una corrida desde la API (ingesta, plan, propuestas explicadas y una decisión) queda registrada de punta a punta.
 
@@ -340,7 +355,7 @@ Si vas atrasado, corta desde abajo de esta tabla. Nunca cortes el LLM ni la cifr
 - Pronóstico jerárquico y reconciliación.
 - Inventario multi-escalón.
 - Precios y promociones óptimas.
-- Despliegue en la nube y autenticación real (OAuth/SSO).
+- Despliegue de la app en la nube y autenticación real (OAuth/SSO). Solo el LLM puede correr en Bedrock.
 
 ## Estructura del repo
 

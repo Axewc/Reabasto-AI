@@ -10,7 +10,7 @@ field names so the downstream pipeline reads it as it would a real ERP extract.
 | MATNR | VBRP | Material number | `item_nbr` |
 | FKIMG | VBRP | Billed quantity (net of returns; negative = return) | `unit_sales - returns` |
 | MEINS | VBRP | Base unit of measure (`KG` for items sold by weight, `PC` otherwise) | derived: `KG` if the item was ever sold in fractional quantities |
-| LABST | MARD | Unrestricted-use stock | **simulated** (seeded multiple of the day's sales) |
+| LABST | MARD | Unrestricted-use stock | **simulated** (seeded 1 to 12 days of cover over the 28-day average sales) |
 
 ## Notes
 
@@ -37,7 +37,7 @@ field names so the downstream pipeline reads it as it would a real ERP extract.
 | Q07 | blocking | fractional quantities only with `KG`, and unit matches the master |
 | Q08 | blocking | LABST is not negative |
 | Q09 | warning | negative FKIMG (returns, split from demand) |
-| Q10 | warning | row count within ±30% of the 28-day average |
+| Q10 | warning | row count within ±30% of the average of the last 28 accepted loads (checked once there are at least 7) |
 
 Score = severity-weighted share of rules that pass (blocking = 3, warning = 1).
 Any blocking failure rejects the load with its reasons.
