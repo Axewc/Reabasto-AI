@@ -90,7 +90,7 @@ class PlanService:
         fresh = self._build_proposals(forecasts, existing, fecha, result)
         self._write_proposals(fresh, existing, result, user)
         limit = self.explain_limit if explain_limit is None else explain_limit
-        batch = self.explanation_service.explain_pending(fecha, limit)
+        batch = self.explanation_service.explain_pending(fecha, limit, user)
         result.explained = batch.explained
         result.explanations_reused = batch.already_explained
         result.explanations_pending = batch.remaining

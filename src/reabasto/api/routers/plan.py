@@ -27,7 +27,8 @@ def run_plan(
 @router.post("/plan/explain", response_model=ExplainBatchResponse)
 def explain_batch(
     body: ExplainBatchRequest,
+    user: UserDep,
     service: Annotated[ExplanationService, Depends(get_explanation_service)],
 ) -> ExplainBatchResponse:
     """Explain the next batch of pending proposals for a day, riskiest first."""
-    return ExplainBatchResponse(**vars(service.explain_pending(body.fecha, body.limit)))
+    return ExplainBatchResponse(**vars(service.explain_pending(body.fecha, body.limit, user)))

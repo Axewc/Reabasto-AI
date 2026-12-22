@@ -95,7 +95,7 @@ def test_rerun_overwrites_pending_in_place_and_drops_stale(planned, forecaster, 
 def test_plan_writes_an_audit_entry(planned, settings):
     conn = sqlite3.connect(settings.sqlite_path)
     actions = [r[0] for r in conn.execute("SELECT action FROM audit_log ORDER BY id")]
-    assert actions == ["load.ingest", "plan.run"]
+    assert actions == ["load.ingest", "plan.run", "plan.explain"]
 
 
 def test_plan_without_stock_starts_from_zero(make_app):
